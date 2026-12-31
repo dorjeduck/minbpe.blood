@@ -28,14 +28,14 @@ priv fn add_merge(mut vocab: Vocab, pair: Pair) -> u32 {
 /// Learns `vocab_size - 256` merges from `ids`, merging them in place.
 priv fn learn(mut ids: Vec<u32>, vocab_size: u32) -> Vocab fails { VocabTooLarge } {
     let vocab = byte_vocab()
+    // count all pairs once, each merge then corrects the counts it changes
     let counts = new_table(10)
+    count_pairs(ids, mut counts)
     for size in 256..vocab_size {
-        clear_table(mut counts)
-        count_pairs(ids, mut counts)
-        let .Some(key) = most_frequent(counts) else { fail VocabTooLarge { largest: size } }
+        let .Some(key) = most_frequent(counts, ids) else { fail VocabTooLarge { largest: size } }
         let pair = split_key(key)
         let id = add_merge(mut vocab, pair)
-        merge_in_place(mut ids, pair, id)
+        merge_and_update(mut ids, pair, id, mut counts)
     }
     vocab
 }

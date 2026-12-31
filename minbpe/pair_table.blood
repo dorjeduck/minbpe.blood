@@ -10,8 +10,7 @@ priv struct PairEntry { key: u64, value: u64 }
 ///
 /// Counting pairs and looking up merges is nearly all the work in BPE. This table does only what
 /// those two loops need: integer keys, no removal, and key and value side by side, so that a hit
-/// costs a single memory access. Entries remember their insertion order, which settles ties between
-/// equally frequent pairs.
+/// costs a single memory access. The used slots are remembered, in insertion order.
 priv struct PairTable {
     /// The slots, a power of two. At most one in eight is used, which makes collisions rare.
     entries: Vec<PairEntry>,
@@ -24,11 +23,6 @@ priv struct PairTable {
 /// An empty table of `2^bits` slots.
 priv fn new_table(bits: u64) -> PairTable {
     PairTable { entries: Vec.filled(1 << bits, PairEntry { key: FREE, value: 0 }), order: [], shift: 64 - bits }
-}
-
-priv fn clear_table(mut t: PairTable) {
-    for slot in t.order { t.entries[slot].key = FREE }
-    t.order.clear()
 }
 
 /// The slot that holds `key`, or the free slot where it belongs.
@@ -55,6 +49,13 @@ priv fn lookup(t: PairTable, key: u64) -> Option<u64> {
 priv fn increment(mut t: PairTable, key: u64) {
     let slot = find_slot(t, key)
     if t.entries[slot].key == key { t.entries[slot].value += 1 } else { insert_at(mut t, slot, key, 1) }
+}
+
+/// Takes one off the value of `key`, which the table must hold.
+@inline(always)
+priv fn decrement(mut t: PairTable, key: u64) {
+    let slot = find_slot(t, key)
+    t.entries[slot].value -= 1
 }
 
 /// Adds `key`, which the table must not hold yet.

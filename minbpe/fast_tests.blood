@@ -132,20 +132,55 @@ test "merge_in_place handles overlapping runs" {
     assert ids == [256, 97, 98, 256]
 }
 
-test "a tie in a pair table goes to the pair that occurs first" {
+test "a tie goes to the pair that is first in the text" {
+    // The table holds the pairs in another order than the text.
     let counts = new_table(10)
-    count_pairs([99, 100, 97, 98], mut counts)
-    assert most_frequent(counts) == .Some(pair_key(99, 100))
+    count_pairs([3, 4, 9, 2, 3, 9, 1, 2], mut counts)
+    assert most_frequent(counts, [1, 2, 3, 4]) == .Some(pair_key(1, 2))
 }
 
 test "a pair with a chunk separator is never the most frequent" {
-    let counts = new_table(10)
     let end = CHUNK_SEPARATOR
-    count_pairs([97, end, 97, end, 97, end, 98, 99], mut counts)
-    assert most_frequent(counts) == .Some(pair_key(98, 99))
-    clear_table(mut counts)
-    count_pairs([97, end, 97, end], mut counts)
-    assert most_frequent(counts) == .None
+    let counts = new_table(10)
+    let ids: Vec<u32> = [97, end, 97, end, 97, end, 98, 99]
+    count_pairs(ids, mut counts)
+    assert most_frequent(counts, ids) == .Some(pair_key(98, 99))
+    let single: Vec<u32> = [97, end, 97, end]
+    let none = new_table(10)
+    count_pairs(single, mut none)
+    assert most_frequent(none, single) == .None
+}
+
+test "the corrected counts are those of counting again" {
+    let end = CHUNK_SEPARATOR
+    let texts: Vec<Vec<u32>> = [
+        [1, 2, 1, 2, 3, 1, 2],
+        [1, 1, 1, 1, 1, 2, 1, 1],
+        [3, 1, 1, 2, 1, 2, 2, 1, 2, 3],
+        [1, 2, end, 1, 2, 2, end, 2, end, 1, 2, end],
+        [1, 2],
+    ]
+    let seen: Vec<u32> = [1, 2, 3, 300, end]
+    for text in texts {
+        for b in [1u32, 2] {
+            let pair = Pair { a: 1, b }
+            let merged = text.clone()
+            merge_in_place(mut merged, pair, 300)
+            let counted = new_table(10)
+            count_pairs(merged, mut counted)
+
+            let ids = text.clone()
+            let counts = new_table(10)
+            count_pairs(ids, mut counts)
+            merge_and_update(mut ids, pair, 300, mut counts)
+            assert ids == merged
+            for x in seen {
+                for y in seen {
+                    assert (lookup(counts, pair_key(x, y)) ?? 0) == (lookup(counted, pair_key(x, y)) ?? 0)
+                }
+            }
+        }
+    }
 }
 
 test "a pair table keeps values and insertion order as it grows" {
@@ -159,10 +194,8 @@ test "a pair table keeps values and insertion order as it grows" {
     increment(mut t, 1)
     assert lookup(t, 7919) == .Some(2)
     assert lookup(t, 1) == .Some(1)
-
-    clear_table(mut t)
-    assert table_keys(t).is_empty()
-    assert lookup(t, 7919) == .None
+    decrement(mut t, 7919)
+    assert lookup(t, 7919) == .Some(1)
 }
 
 test "a pair key splits back into its pair" {

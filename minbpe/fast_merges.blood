@@ -25,21 +25,32 @@ priv fn count_pairs(ids: [u32], mut counts: PairTable) {
     }
 }
 
-/// The key of the most frequent pair. A tie goes to the pair that occurred first, as in minbpe.
-priv fn most_frequent(counts: PairTable) -> Option<u64> {
+/// The key of the most frequent pair of `ids`, whose pairs `counts` holds. A tie goes to the pair
+/// that is first in `ids`, as in minbpe.
+priv fn most_frequent(counts: PairTable, ids: [u32]) -> Option<u64> {
     let best: Option<u64> = .None
     let most: u64 = 0
+    let tied = false
     for slot in counts.order {
         let entry = counts.entries[slot]
-        if entry.value > most {
-            let pair = split_key(entry.key)
-            if pair.a != CHUNK_SEPARATOR && pair.b != CHUNK_SEPARATOR {
-                most = entry.value
-                best = .Some(entry.key)
-            }
+        if entry.value > 0 && entry.value >= most && !has_separator(entry.key) {
+            tied = entry.value == most
+            most = entry.value
+            best = .Some(entry.key)
+        }
+    }
+    if tied {
+        for i in 1..ids.len() {
+            let key = pair_key(ids[i - 1], ids[i])
+            if lookup(counts, key) == .Some(most) && !has_separator(key) { return .Some(key) }
         }
     }
     best
+}
+
+priv fn has_separator(key: u64) -> bool {
+    let pair = split_key(key)
+    pair.a == CHUNK_SEPARATOR || pair.b == CHUNK_SEPARATOR
 }
 
 /// Replaces every occurrence of `pair` in `ids` with `id`, in place.
@@ -58,6 +69,42 @@ priv fn merge_in_place(mut ids: Vec<u32>, pair: Pair, id: u32) {
         kept += 1
     }
     ids.truncate(kept)
+}
+
+/// `merge_in_place` that also corrects `counts`, the counts of the pairs in `ids`.
+///
+/// Only the pairs next to a merged spot change: when `a b` becomes `n` in `x a b y`, the pairs `x a`,
+/// `a b` and `b y` go, `x n` and `n y` come. This is much cheaper than counting all pairs again.
+priv fn merge_and_update(mut ids: Vec<u32>, pair: Pair, id: u32, mut counts: PairTable) {
+    let n = ids.len()
+    let read: u64 = 0
+    let kept: u64 = 0
+    let after_merge = false
+    while read < n {
+        let next = ids[read]
+        if next == pair.a && read + 1 < n && ids[read + 1] == pair.b {
+            if kept > 0 {
+                let left = ids[kept - 1]
+                // right after a merge, `x a` was its `b y` and is gone already
+                if !after_merge { decrement(mut counts, pair_key(left, pair.a)) }
+                increment(mut counts, pair_key(left, id))
+            }
+            if read + 2 < n { decrement(mut counts, pair_key(pair.b, ids[read + 2])) }
+            next = id
+            read += 2
+            after_merge = true
+        } else {
+            if after_merge { increment(mut counts, pair_key(id, next)) }
+            read += 1
+            after_merge = false
+        }
+        ids[kept] = next
+        kept += 1
+    }
+    ids.truncate(kept)
+    // every `a b` was merged
+    let merged = find_slot(counts, pair_key(pair.a, pair.b))
+    counts.entries[merged].value = 0
 }
 
 /// Applies `merges` to `ids`, the earliest learned first, until none is left to apply.
