@@ -1,0 +1,84 @@
+namespace minbpe
+
+// What `BasicTokenizer` and `RegexTokenizer` have in common, after minbpe's base.py.
+
+/// `bytes` as token ids.
+priv fn byte_ids(bytes: [u8]) -> Vec<u32> { [b.to_u32() for b in bytes] }
+
+/// Adds the counts of consecutive pairs in `ids` to `counts`: [1, 2, 3, 1, 2] holds (1, 2) twice and
+/// (2, 3) and (3, 1) once.
+priv fn get_stats(ids: [u32], mut counts: Map<Pair, u64>) {
+    for i in 1..ids.len() {
+        let pair = Pair { a: ids[i - 1], b: ids[i] }
+        counts.insert(pair, (counts.get(pair) ?? 0) + 1)
+    }
+}
+
+/// The pair with the highest count. A tie goes to the pair that occurred first.
+priv fn most_frequent_pair(stats: Map<Pair, u64>) -> Option<Pair> {
+    let best: Option<Pair> = .None
+    let most: u64 = 0
+    let counts = stats.values_view()
+    for i in 0..counts.len() {
+        if counts[i] > most {
+            most = counts[i]
+            best = .Some(stats.keys_view()[i])
+        }
+    }
+    best
+}
+
+/// `ids` with every occurrence of `pair` replaced with `id`: [1, 2, 3, 1, 2] becomes [4, 3, 4] for the
+/// pair (1, 2) and the id 4.
+priv fn merge(ids: [u32], pair: Pair, id: u32) -> Vec<u32> {
+    let merged: Vec<u32> = Vec.with_capacity(ids.len())
+    let i: u64 = 0
+    while i < ids.len() {
+        if ids[i] == pair.a && i + 1 < ids.len() && ids[i + 1] == pair.b {
+            merged.push(id)
+            i += 2
+        } else {
+            merged.push(ids[i])
+            i += 1
+        }
+    }
+    merged
+}
+
+/// Encodes `bytes` by applying `merges`, the earliest learned first.
+priv fn encode_bytes(bytes: [u8], merges: Map<Pair, u32>) -> Vec<u32> {
+    let ids = byte_ids(bytes)
+    while ids.len() >= 2 {
+        // find the pair with the lowest merge index
+        let stats: Map<Pair, u64> = Map.new()
+        get_stats(ids, mut stats)
+        let best: Option<Pair> = .None
+        let lowest: u32 = std.u32.MAX
+        for pair in stats.keys_view() {
+            let id = merges.get(pair) ?? std.u32.MAX
+            if id < lowest {
+                lowest = id
+                best = .Some(pair)
+            }
+        }
+        // without one, nothing else can be merged anymore
+        let .Some(pair) = best else { break }
+        ids = merge(ids, pair, lowest)
+    }
+    ids
+}
+
+/// The bytes of every token by its id, which follow from `merges`.
+priv fn build_vocab(merges: Map<Pair, u32>) -> Map<u32, Vec<u8>> {
+    let vocab: Map<u32, Vec<u8>> = Map.new()
+    for b in 0..256 { vocab.insert(b.to_u32(), [b.to_u8()]) }
+    for i in 0..merges.len() { add_token(mut vocab, merges.keys_view()[i], merges.values_view()[i]) }
+    vocab
+}
+
+/// Adds the token `id` that merging `pair` makes. Both of the pair must be in `vocab`.
+priv fn add_token(mut vocab: Map<u32, Vec<u8>>, pair: Pair, id: u32) {
+    let bytes = vocab.get(pair.a) ?? []
+    bytes.append_copy(vocab.get(pair.b) ?? [])
+    vocab.insert(id, move bytes)
+}

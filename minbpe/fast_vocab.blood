@@ -1,0 +1,51 @@
+namespace minbpe
+
+/// What training learns.
+priv struct Vocab {
+    /// Merged token id by `pair_key`, in the order learned.
+    merges: PairTable,
+    /// The bytes of each token, indexed by id.
+    tokens: Vec<Vec<u8>>,
+}
+
+/// The 256 single-byte tokens and no merges.
+priv fn byte_vocab() -> Vocab {
+    let tokens: Vec<Vec<u8>> = []
+    for b in 0..256 { tokens.push([b.to_u8()]) }
+    Vocab { merges: new_table(10), tokens }
+}
+
+/// Adds the merge of `pair` to `vocab` and returns the new token's id.
+priv fn add_merge(mut vocab: Vocab, pair: Pair) -> u32 {
+    let id = vocab.tokens.len().to_u32()
+    let bytes = vocab.tokens[pair.a.to_u64()].clone()
+    bytes.append_copy(vocab.tokens[pair.b.to_u64()])
+    vocab.tokens.push(move bytes)
+    insert_new(mut vocab.merges, pair_key(pair.a, pair.b), id.to_u64())
+    id
+}
+
+/// Learns `vocab_size - 256` merges from `ids`, merging them in place.
+priv fn learn(mut ids: Vec<u32>, vocab_size: u32) -> Vocab fails { VocabTooLarge } {
+    let vocab = byte_vocab()
+    let counts = new_table(10)
+    for size in 256..vocab_size {
+        clear_table(mut counts)
+        count_pairs(ids, mut counts)
+        let .Some(key) = most_frequent(counts) else { fail VocabTooLarge { largest: size } }
+        let pair = split_key(key)
+        let id = add_merge(mut vocab, pair)
+        merge_in_place(mut ids, pair, id)
+    }
+    vocab
+}
+
+/// The merges in the order learned.
+priv fn vocab_pairs(vocab: Vocab) -> Vec<Pair> { [split_key(key) for key in table_keys(vocab.merges)] }
+
+/// The vocabulary that `merges`, in the order learned, make.
+priv fn vocab_from(merges: Map<Pair, u32>) -> Vocab {
+    let vocab = byte_vocab()
+    for pair in merges.keys_view() { let _ = add_merge(mut vocab, pair) }
+    vocab
+}

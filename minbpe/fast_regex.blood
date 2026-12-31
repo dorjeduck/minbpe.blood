@@ -1,0 +1,98 @@
+namespace minbpe
+
+/// `RegexTokenizer`, optimized for speed.
+pub struct FastRegexTokenizer {
+    priv pattern: str,
+    priv splitter: regex.PcreMatcher,
+    /// Special token ids by token, in the order registered.
+    priv special: Map<str, u32>,
+    /// The inverse of `special`.
+    priv special_by_id: Map<u32, str>,
+    priv vocab: Vocab,
+}
+
+/// A tokenizer that knows only the 256 single-byte tokens and splits text with `pattern`.
+pub fn FastRegexTokenizer.new(pattern: str) -> FastRegexTokenizer fails { BadPattern } {
+    FastRegexTokenizer {
+        pattern: pattern.clone(),
+        splitter: compile_splitter(pattern)?,
+        special: Map.new(),
+        special_by_id: Map.new(),
+        vocab: byte_vocab(),
+    }
+}
+
+/// Replaces the special tokens with `tokens`, each a text and its id.
+pub fn FastRegexTokenizer.register_special_tokens(mut t: FastRegexTokenizer, tokens: [(str, u32)]) {
+    t.special.clear()
+    t.special_by_id.clear()
+    for (token, id) in tokens {
+        assert !token.is_empty()
+        t.special.insert(token.clone(), id)
+        t.special_by_id.insert(id, token.clone())
+    }
+}
+
+/// Learns `vocab_size - 256` merges from `text`, replacing any learned before. The pattern and the
+/// special tokens stay.
+pub fn FastRegexTokenizer.train(mut t: FastRegexTokenizer, text: str, vocab_size: u32) fails { VocabTooLarge, SplitLimitExceeded }
+    requires vocab_size >= 256
+{
+    let ids: Vec<u32> = []
+    for span in split(t.splitter, text)? {
+        push_byte_ids(mut ids, text[span.lo..span.hi])
+        ids.push(CHUNK_SEPARATOR)
+    }
+    t.vocab = learn(mut ids, vocab_size)?
+}
+
+/// Encodes `text` with its special tokens handled as `allowed` says.
+pub fn FastRegexTokenizer.encode(t: FastRegexTokenizer, text: str, allowed: AllowedSpecial) -> Vec<u32> fails { SpecialTokenFound, SplitLimitExceeded } {
+    let ids: Vec<u32> = []
+    for part in split_special(text, t.special, allowed)? {
+        if part.special is .Some(id) { ids.push(id) } else { push_ordinary(t, text[part.lo..part.hi], mut ids)? }
+    }
+    ids
+}
+
+/// Appends the ids of `text` to `ids`, special tokens or not.
+priv fn push_ordinary(t: FastRegexTokenizer, text: str, mut ids: Vec<u32>) fails { SplitLimitExceeded } {
+    let chunk: Vec<u32> = []
+    for span in split(t.splitter, text)? {
+        chunk.clear()
+        push_byte_ids(mut chunk, text[span.lo..span.hi])
+        apply_merges(t.vocab.merges, mut chunk)
+        ids.append_copy(chunk)
+    }
+}
+
+/// The text of `ids`, special tokens included. See `BasicTokenizer.decode` for what is not UTF-8.
+pub fn FastRegexTokenizer.decode(t: FastRegexTokenizer, ids: [u32]) -> str fails { UnknownToken } {
+    let bytes: Vec<u8> = []
+    for id in ids {
+        if t.vocab.tokens.get_view(id.to_u64()) is .Some(token) {
+            bytes.append_copy(token)
+        } else if t.special_by_id.get_view(id) is .Some(token) {
+            bytes.push_str(token)
+        } else {
+            fail UnknownToken { id }
+        }
+    }
+    std.Vec.into_str_lossy(move bytes)
+}
+
+/// Writes `prefix` + ".model", the file `load` reads back.
+pub fn FastRegexTokenizer.save(t: FastRegexTokenizer, prefix: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.write_text("${prefix}.model", model_text(t.pattern, t.special, vocab_pairs(t.vocab)))?
+}
+
+/// Reads `prefix` + ".model", replacing the pattern, the special tokens and anything learned before.
+pub fn FastRegexTokenizer.load(mut t: FastRegexTokenizer, prefix: str) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, BadModel, BadPattern } {
+    let text = std.sys.Fs.read_text("${prefix}.model")?
+    let lines = std.text.lines_views(text)
+    let header = parse_header(lines)?
+    let loaded = FastRegexTokenizer.new(header.pattern)?
+    loaded.register_special_tokens(header.special)
+    loaded.vocab = vocab_from(parse_merges(lines, header.merges_at)?)
+    t = move loaded
+}

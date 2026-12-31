@@ -19,7 +19,7 @@ test "training on the corpus learns minbpe's merges and round-trips" {
 
         let reference = BasicTokenizer.new()
         reference.load("tests/basic")?
-        assert table_keys(t.vocab.merges) == table_keys(reference.vocab.merges)
+        assert t.merges.keys_view() == reference.merges.keys_view()
 
         let ids = t.encode(text)
         assert ids.len() < text.len()
@@ -99,50 +99,18 @@ test "empty and one-byte texts encode without merges" {
     assert t.decode([])? == ""
 }
 
-test "merge handles overlapping runs" {
-    let ids: Vec<u32> = [97, 97, 97, 98, 97, 97]
-    merge(mut ids, Pair { a: 97, b: 97 }, 256)
-    assert ids == [256, 97, 98, 256]
+test "get_stats counts consecutive pairs" {
+    let stats: Map<Pair, u64> = Map.new()
+    get_stats([1, 2, 3, 1, 2], mut stats)
+    assert stats.keys_view() == [Pair { a: 1, b: 2 }, Pair { a: 2, b: 3 }, Pair { a: 3, b: 1 }]
+    assert stats.values_view() == [2, 1, 1]
+    // A second list adds to the counts, but forms no pair with the first. A tie goes to the first.
+    get_stats([3, 1], mut stats)
+    assert stats.values_view() == [2, 1, 2]
+    assert most_frequent_pair(stats) == .Some(Pair { a: 1, b: 2 })
 }
 
-test "ties go to the pair that occurs first" {
-    let counts = new_table(10)
-    count_pairs([99, 100, 97, 98], mut counts)
-    assert most_frequent(counts) == .Some(pair_key(99, 100))
-}
-
-test "a pair with a chunk separator is never the most frequent" {
-    let counts = new_table(10)
-    let end = CHUNK_SEPARATOR
-    count_pairs([97, end, 97, end, 97, end, 98, 99], mut counts)
-    assert most_frequent(counts) == .Some(pair_key(98, 99))
-    clear_table(mut counts)
-    count_pairs([97, end, 97, end], mut counts)
-    assert most_frequent(counts) == .None
-}
-
-test "a pair table keeps values and insertion order as it grows" {
-    let t = new_table(2)
-    for i in 0..1000 { insert_new(mut t, i * 7919, i) }
-    for i in 0..1000 { assert lookup(t, i * 7919) == .Some(i) }
-    assert lookup(t, 1) == .None
-    assert table_keys(t) == [i * 7919 for i in 0..1000]
-
-    increment(mut t, 7919)
-    increment(mut t, 1)
-    assert lookup(t, 7919) == .Some(2)
-    assert lookup(t, 1) == .Some(1)
-
-    clear_table(mut t)
-    assert table_keys(t).is_empty()
-    assert lookup(t, 7919) == .None
-}
-
-test "a pair key splits back into its pair" {
-    let ids: Vec<u32> = [0, 1, 255, 256, 100257, std.u32.MAX]
-    for a in ids {
-        for b in ids {
-            assert split_key(pair_key(a, b)) == Pair { a, b }
-        }
-    }
+test "merge replaces every occurrence of a pair" {
+    assert merge([1, 2, 3, 1, 2], Pair { a: 1, b: 2 }, 4) == [4, 3, 4]
+    assert merge([97, 97, 97, 98, 97, 97], Pair { a: 97, b: 97 }, 256) == [256, 97, 98, 256]
 }

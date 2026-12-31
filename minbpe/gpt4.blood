@@ -5,13 +5,16 @@ priv const CL100K_TOKENS: u64 = 100256
 
 /// GPT-4's tokenizer: a `RegexTokenizer` with the merges of OpenAI's `cl100k_base`. It is
 /// pretrained, so it cannot be trained or saved.
+///
+/// A port of minbpe's GPT4Tokenizer. `FastGPT4Tokenizer` gives the same results faster.
 pub struct GPT4Tokenizer {
     priv inner: RegexTokenizer,
-    /// GPT-4 numbers the 256 single-byte tokens in an order of its own. `inner` works on plain byte
+    /// GPT-4 numbers the 256 single-byte tokens in an order of its own. minbpe overrides a method of
+    /// RegexTokenizer to renumber the bytes before encoding them. Here `inner` works on plain byte
     /// values, and only the ids going out and in are renumbered: this is GPT-4's id of each byte.
-    priv byte_to_id: Vec<u32>,
-    /// The inverse of `byte_to_id`.
-    priv id_to_byte: Vec<u32>,
+    priv byte_shuffle: Vec<u32>,
+    /// The inverse of `byte_shuffle`.
+    priv inverse_byte_shuffle: Vec<u32>,
 }
 
 /// Reads the merges from OpenAI's file `cl100k_base.tiktoken` at `path`.
@@ -19,7 +22,7 @@ pub fn GPT4Tokenizer.from_file(path: str) -> GPT4Tokenizer needs { std.sys.Fs } 
     let ranks = std.sys.Fs.read_text(path)?
     let t = gpt4_from_ranks(ranks)?
     // An interrupted download can leave a shorter file whose lines are all fine.
-    let found = t.inner.vocab.tokens.len()
+    let found = t.inner.vocab.len()
     if found != CL100K_TOKENS { fail BadModel { line: std.num.min(found, CL100K_TOKENS) + 1 } }
     t
 }
@@ -27,30 +30,39 @@ pub fn GPT4Tokenizer.from_file(path: str) -> GPT4Tokenizer needs { std.sys.Fs } 
 /// Builds the tokenizer from `ranks`: a line for each token in the order of their ids, with its
 /// bytes in base64, a space and the id.
 priv fn gpt4_from_ranks(ranks: str) -> GPT4Tokenizer fails { BadModel, BadPattern } {
+    let mergeable_ranks = parse_ranks(ranks)?
+    let byte_shuffle: Vec<u32> = Vec.filled(256, 0)
+    let inverse_byte_shuffle: Vec<u32> = []
+    for i in 0..256 {
+        let byte = mergeable_ranks.keys_view()[i][0]
+        byte_shuffle[byte.to_u64()] = i.to_u32()
+        inverse_byte_shuffle.push(byte.to_u32())
+    }
+
+    // the merges are those of GPT-4, but we have to recover them
     let inner = RegexTokenizer.new(GPT4_SPLIT_PATTERN)?
+    let merges = recover_merges(mergeable_ranks)?
+    for i in 0..merges.len() {
+        let pair = merges.keys_view()[i]
+        let plain = Pair { a: unshuffle(pair.a, inverse_byte_shuffle), b: unshuffle(pair.b, inverse_byte_shuffle) }
+        inner.merges.insert(plain, merges.values_view()[i])
+    }
+    inner.vocab = build_vocab(inner.merges)
     inner.register_special_tokens(gpt4_special_tokens())
-    let byte_to_id: Vec<u32> = Vec.filled(256, std.u32.MAX)
-    let id_to_byte: Vec<u32> = []
-    let ids: Vec<u32> = []
+    GPT4Tokenizer { inner, byte_shuffle, inverse_byte_shuffle }
+}
+
+/// The id of each token by its bytes. The first 256 are the single bytes.
+priv fn parse_ranks(ranks: str) -> Map<Vec<u8>, u32> fails { BadModel } {
+    let mergeable_ranks: Map<Vec<u8>, u32> = Map.new()
     let lines = std.text.lines_views(ranks)
     for i in 0..lines.len() {
         let .Some(token) = parse_rank(lines[i], i) else { fail BadModel { line: i + 1 } }
-        ids.clear()
-        push_byte_ids(mut ids, token)
-        if i < 256 {
-            if ids.len() != 1 || byte_to_id[ids[0].to_u64()] != std.u32.MAX { fail BadModel { line: i + 1 } }
-            byte_to_id[ids[0].to_u64()] = i.to_u32()
-            id_to_byte.push(ids[0])
-        } else {
-            // A token was made by merging what the merges before it make of its bytes, so applying
-            // those leaves exactly its pair. See https://github.com/openai/tiktoken/issues/60
-            apply_merges(inner.vocab.merges, mut ids)
-            if ids.len() != 2 { fail BadModel { line: i + 1 } }
-            let _ = add_merge(mut inner.vocab, Pair { a: ids[0], b: ids[1] })
-        }
+        if (token.len() == 1) != (i < 256) || mergeable_ranks.contains(token) { fail BadModel { line: i + 1 } }
+        mergeable_ranks.insert(move token, i.to_u32())
     }
     if lines.len() < 256 { fail BadModel { line: lines.len() + 1 } }
-    GPT4Tokenizer { inner, byte_to_id, id_to_byte }
+    mergeable_ranks
 }
 
 /// The bytes of the token on `line`, if its id is `id`.
@@ -63,17 +75,54 @@ priv fn parse_rank(line: str, id: u64) -> Option<Vec<u8>> {
     bytes
 }
 
+/// Recovers the pair that each token was merged from. The file only has the merged bytes, so this does
+/// a small BPE run on every token. See https://github.com/openai/tiktoken/issues/60
+priv fn recover_merges(mergeable_ranks: Map<Vec<u8>, u32>) -> Map<Pair, u32> fails { BadModel } {
+    let merges: Map<Pair, u32> = Map.new()
+    for i in 256..mergeable_ranks.len() {
+        let rank = mergeable_ranks.values_view()[i]
+        let pair = bpe(mergeable_ranks, mergeable_ranks.keys_view()[i], rank)
+        if pair.len() != 2 { fail BadModel { line: i + 1 } }
+        // recover the ids of the pair
+        let a = mergeable_ranks.get(pair[0]) catch { _ => fail BadModel { line: i + 1 } }
+        let b = mergeable_ranks.get(pair[1]) catch { _ => fail BadModel { line: i + 1 } }
+        merges.insert(Pair { a, b }, rank)
+    }
+    merges
+}
+
+/// Merges the bytes of `token` with the tokens before `max_rank`.
+priv fn bpe(mergeable_ranks: Map<Vec<u8>, u32>, token: [u8], max_rank: u32) -> Vec<Vec<u8>> {
+    let parts: Vec<Vec<u8>> = [[b] for b in token]
+    loop {
+        let at: Option<u64> = .None
+        let lowest = max_rank
+        for i in 1..parts.len() {
+            let joined = parts[i - 1].clone()
+            joined.append_copy(parts[i])
+            let rank = mergeable_ranks.get(joined) ?? max_rank
+            if rank < lowest {
+                lowest = rank
+                at = .Some(i)
+            }
+        }
+        let .Some(i) = at else { return parts }
+        let right = parts.try_remove(i) ?? []
+        parts[i - 1].append_copy(right)
+    }
+}
+
+/// The byte value of a single-byte token, any other id as it is.
+priv fn unshuffle(id: u32, inverse_byte_shuffle: [u32]) -> u32 {
+    if id < 256 { inverse_byte_shuffle[id.to_u64()] } else { id }
+}
+
 /// Encodes `text` with its special tokens handled as `allowed` says.
 pub fn GPT4Tokenizer.encode(t: GPT4Tokenizer, text: str, allowed: AllowedSpecial) -> Vec<u32> fails { SpecialTokenFound, SplitLimitExceeded } {
-    let ids = t.inner.encode(text, allowed)?
-    for id in mut ids {
-        if id < 256 { id = t.byte_to_id[id.to_u64()] }
-    }
-    ids
+    [if id < 256 { t.byte_shuffle[id.to_u64()] } else { id } for id in t.inner.encode(text, allowed)?]
 }
 
 /// The text of `ids`, special tokens included. See `BasicTokenizer.decode` for what is not UTF-8.
 pub fn GPT4Tokenizer.decode(t: GPT4Tokenizer, ids: [u32]) -> str fails { UnknownToken } {
-    let plain = [if id < 256 { t.id_to_byte[id.to_u64()] } else { id } for id in ids]
-    t.inner.decode(plain)?
+    t.inner.decode([unshuffle(id, t.inverse_byte_shuffle) for id in ids])?
 }

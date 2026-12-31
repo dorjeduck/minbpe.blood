@@ -1,0 +1,50 @@
+namespace minbpe
+
+/// `BasicTokenizer`, optimized for speed.
+pub struct FastBasicTokenizer { priv vocab: Vocab }
+
+/// A tokenizer that knows only the 256 single-byte tokens.
+pub fn FastBasicTokenizer.new() -> FastBasicTokenizer { FastBasicTokenizer { vocab: byte_vocab() } }
+
+/// Learns `vocab_size - 256` merges from `text`, replacing anything learned before.
+pub fn FastBasicTokenizer.train(mut t: FastBasicTokenizer, text: str, vocab_size: u32) fails { VocabTooLarge }
+    requires vocab_size >= 256
+{
+    let ids: Vec<u32> = []
+    push_byte_ids(mut ids, text)
+    t.vocab = learn(mut ids, vocab_size)?
+}
+
+pub fn FastBasicTokenizer.encode(t: FastBasicTokenizer, text: str) -> Vec<u32> {
+    let ids: Vec<u32> = []
+    push_byte_ids(mut ids, text)
+    apply_merges(t.vocab.merges, mut ids)
+    ids
+}
+
+/// The text of `ids`. See `BasicTokenizer.decode`.
+pub fn FastBasicTokenizer.decode(t: FastBasicTokenizer, ids: [u32]) -> str fails { UnknownToken } {
+    let bytes: Vec<u8> = []
+    for id in ids {
+        let .Some(token) = t.vocab.tokens.get_view(id.to_u64()) else { fail UnknownToken { id } }
+        bytes.append_copy(token)
+    }
+    std.Vec.into_str_lossy(move bytes)
+}
+
+/// Writes `prefix` + ".model", the file `load` reads back.
+pub fn FastBasicTokenizer.save(t: FastBasicTokenizer, prefix: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let model = model_text("", Map.new(), vocab_pairs(t.vocab))
+    std.sys.write_text("${prefix}.model", model)?
+}
+
+/// Reads `prefix` + ".model", replacing anything learned before.
+pub fn FastBasicTokenizer.load(mut t: FastBasicTokenizer, prefix: str) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, BadModel } {
+    let text = std.sys.Fs.read_text("${prefix}.model")?
+    let lines = std.text.lines_views(text)
+    let header = [MODEL_VERSION, "", "0"]
+    for i in 0..header.len() {
+        if i >= lines.len() || lines[i] != header[i] { fail BadModel { line: i + 1 } }
+    }
+    t.vocab = vocab_from(parse_merges(lines, header.len())?)
+}

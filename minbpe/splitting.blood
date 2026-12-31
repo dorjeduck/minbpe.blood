@@ -1,0 +1,126 @@
+namespace minbpe
+
+/// The split patterns of GPT-2 and GPT-4, from tiktoken.
+pub const GPT2_SPLIT_PATTERN: str = r"'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"
+pub const GPT4_SPLIT_PATTERN: str = r"'(?i:[sdmt]|ll|ve|re)|[^\r\n\p{L}\p{N}]?+\p{L}+|\p{N}{1,3}| ?[^\s\p{L}\p{N}]++[\r\n]*|\s*[\r\n]|\s+(?!\S)|\s+"
+
+/// The special tokens of GPT-4.
+pub fn gpt4_special_tokens() -> Vec<(str, u32)> {
+    [
+        ("<|endoftext|>", 100257),
+        ("<|fim_prefix|>", 100258),
+        ("<|fim_middle|>", 100259),
+        ("<|fim_suffix|>", 100260),
+        ("<|endofprompt|>", 100276),
+    ]
+}
+
+/// What `encode` does with special tokens in the text.
+@derive(Copy, Eq, Show)
+pub enum AllowedSpecial {
+    /// Encode each as its own id.
+    All,
+    /// Encode them like any other text.
+    None,
+    /// Fail with `SpecialTokenFound`.
+    NoneRaise,
+}
+
+/// The text holds the special token `token`, which `.NoneRaise` does not allow.
+@derive(Eq, Show)
+pub struct SpecialTokenFound { pub token: str }
+
+/// The regex engine cannot compile bytes `from..to` of the split pattern; `why` says what is wrong.
+@derive(Eq, Show)
+pub struct BadPattern { pub from: u64, pub to: u64, pub why: str }
+
+/// Splitting the text needed more steps than the regex engine allows.
+@derive(Copy, Eq, Show)
+pub struct SplitLimitExceeded {}
+
+priv fn compile_splitter(pattern: str) -> regex.PcreMatcher fails { BadPattern } {
+    regex.compile_pcre(pattern) catch { regex.Refused { from, to, why } => fail BadPattern { from, to, why } }
+}
+
+/// The chunks of `text` that `splitter` matches, in order.
+priv fn split(splitter: regex.PcreMatcher, text: str) -> Vec<regex.Span> fails { SplitLimitExceeded } {
+    let bytes: [u8] = text
+    let scratch = splitter.scratch()
+    let spans: Vec<regex.Span> = []
+    let at: u64 = 0
+    while at < bytes.len() {
+        let found = splitter.try_find_at_scratch(bytes, at, mut scratch) catch { regex.MatchLimitExceeded {} => fail SplitLimitExceeded {} }
+        let .Some(span) = found else { break }
+        if span.hi > span.lo {
+            spans.push(span)
+            at = span.hi
+        } else {
+            // An empty match holds no text: go on after the next character.
+            at = text.floor_char_boundary(span.hi) + 1
+            while at < bytes.len() && !text.is_char_boundary(at) { at += 1 }
+        }
+    }
+    spans
+}
+
+/// A part of a text: bytes `lo..hi`, and the id if they are a special token.
+@derive(Copy)
+priv struct Part { lo: u64, hi: u64, special: Option<u32> }
+
+/// Cuts `text` at its special tokens, which are handled as `allowed` says.
+priv fn split_special(text: str, special: Map<str, u32>, allowed: AllowedSpecial) -> Vec<Part> fails { SpecialTokenFound } {
+    let parts: Vec<Part> = []
+    let names = special.keys_view()
+    // Where each special token occurs next; `std.u64.MAX` once it does not.
+    let next: Vec<u64> = if allowed == .None { [] } else { [std.text.find_from(text, name, 0) ?? std.u64.MAX for name in names] }
+    let at: u64 = 0
+    loop {
+        // The leftmost special token; a tie goes to the one registered first.
+        let hit: Option<u64> = .None
+        let start = text.len()
+        for i in 0..next.len() {
+            if next[i] < at { next[i] = std.text.find_from(text, names[i], at) ?? std.u64.MAX }
+            if next[i] < start {
+                start = next[i]
+                hit = .Some(i)
+            }
+        }
+        if allowed == .NoneRaise && hit is .Some(i) { fail SpecialTokenFound { token: names[i].clone() } }
+        parts.push(Part { lo: at, hi: start, special: .None })
+        let .Some(i) = hit else { return parts }
+        at = start + names[i].len()
+        parts.push(Part { lo: start, hi: at, special: .Some(special.values_view()[i]) })
+    }
+}
+
+/// The first lines of a `RegexTokenizer`'s model file.
+priv struct Header {
+    pattern: str,
+    special: Vec<(str, u32)>,
+    /// The line of the first merge, counted from 0.
+    merges_at: u64,
+}
+
+priv fn parse_header(lines: Vec<view str>) -> Header fails { BadModel } {
+    if lines.is_empty() || lines[0] != MODEL_VERSION { fail BadModel { line: 1 } }
+    if lines.len() < 2 || lines[1].is_empty() { fail BadModel { line: 2 } }
+    if lines.len() < 3 { fail BadModel { line: 3 } }
+    let count = std.num.parse_u32(lines[2]) catch { _ => fail BadModel { line: 3 } }
+
+    let special: Vec<(str, u32)> = []
+    let merges_at = 3 + count.to_u64()
+    for i in 3..merges_at {
+        if i >= lines.len() { fail BadModel { line: i + 1 } }
+        let .Some(token) = parse_special(lines[i]) else { fail BadModel { line: i + 1 } }
+        special.push(move token)
+    }
+    Header { pattern: lines[1].to_owned(), special, merges_at }
+}
+
+/// A special token's line: the token, a space and its id. The token can hold spaces itself.
+priv fn parse_special(line: str) -> Option<(str, u32)> {
+    let space: Option<u64> = try std.text.rfind(line, " ")
+    let id: Option<u32> = try std.num.parse_u32(line[space? + 1..line.len()])
+    if space? == 0 { return .None }
+    .Some((line[0..space?].clone(), id?))
+}

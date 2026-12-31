@@ -58,16 +58,53 @@ fn bench_gpt4(text: str) -> LoadTimes needs { std.sys.Fs } fails { std.sys.IoErr
     LoadTimes { loading_time: load, encoding_time: encode, decoding_time: decode, total_time: load + encode + decode }
 }
 
+fn bench_fast_basic(text: str) -> Times fails { minbpe.VocabTooLarge, minbpe.UnknownToken } {
+    let t = minbpe.FastBasicTokenizer.new()
+    let ids: Vec<u32> = []
+    let decoded = ""
+    let train = mean_seconds() { t.train(text, 512)? }?
+    let encode = mean_seconds() { ids = t.encode(text) }
+    let decode = mean_seconds() { decoded = t.decode(ids)? }?
+    assert decoded == text
+    times(train, encode, decode)
+}
+
+fn bench_fast_regex(text: str) -> Times fails { minbpe.BadPattern, minbpe.SplitLimitExceeded, minbpe.VocabTooLarge, minbpe.SpecialTokenFound, minbpe.UnknownToken } {
+    let t = minbpe.FastRegexTokenizer.new(minbpe.GPT4_SPLIT_PATTERN)?
+    let ids: Vec<u32> = []
+    let decoded = ""
+    let train = mean_seconds() { t.train(text, 512)? }?
+    let encode = mean_seconds() { ids = t.encode(text, .All)? }?
+    let decode = mean_seconds() { decoded = t.decode(ids)? }?
+    assert decoded == text
+    times(train, encode, decode)
+}
+
+fn bench_fast_gpt4(text: str) -> LoadTimes needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, minbpe.BadModel, minbpe.BadPattern, minbpe.SplitLimitExceeded, minbpe.SpecialTokenFound, minbpe.UnknownToken } {
+    let path = "cl100k_base.tiktoken"
+    let t = minbpe.FastGPT4Tokenizer.from_file(path)?
+    let ids: Vec<u32> = []
+    let decoded = ""
+    let load = mean_seconds() { t = minbpe.FastGPT4Tokenizer.from_file(path)? }?
+    let encode = mean_seconds() { ids = t.encode(text, .All)? }?
+    let decode = mean_seconds() { decoded = t.decode(ids)? }?
+    assert decoded == text
+    LoadTimes { loading_time: load, encoding_time: encode, decoding_time: decode, total_time: load + encode + decode }
+}
+
+/// Writes the results to `benchmarks/results` and prints them.
+fn write_report(name: str, basic: Times, split: Times, gpt4: LoadTimes) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.json.Bad } {
+    let report = Report { basic, regex: split, gpt4, overall_total_time: basic.total_time + split.total_time }
+    let json = std.json.format_pretty(std.json.encode(report))?
+    std.sys.write_text("benchmarks/results/$name.json", "$json\n")?
+    std.sys.Stdio.write_out("$name $json\n")?
+}
+
 /// Run from the repository root, with `cl100k_base.tiktoken` in it.
 pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad, minbpe.BadModel, minbpe.BadPattern, minbpe.SplitLimitExceeded, minbpe.VocabTooLarge, minbpe.SpecialTokenFound, minbpe.UnknownToken } {
     provide { std.sys.Host } {
         let text = std.sys.Fs.read_text("tests/taylorswift.txt")?
-        let basic = bench_basic(text)?
-        let split = bench_regex(text)?
-        let gpt4 = bench_gpt4(text)?
-        let report = Report { basic, regex: split, gpt4, overall_total_time: basic.total_time + split.total_time }
-        let json = std.json.format_pretty(std.json.encode(report))?
-        std.sys.write_text("benchmarks/results/blood.json", "$json\n")?
-        std.sys.Stdio.write_out("$json\n")?
+        write_report("blood", bench_basic(text)?, bench_regex(text)?, bench_gpt4(text)?)?
+        write_report("blood_fast", bench_fast_basic(text)?, bench_fast_regex(text)?, bench_fast_gpt4(text)?)?
     }
 }

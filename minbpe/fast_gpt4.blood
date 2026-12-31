@@ -1,0 +1,65 @@
+namespace minbpe
+
+/// `GPT4Tokenizer`, optimized for speed.
+pub struct FastGPT4Tokenizer {
+    priv inner: FastRegexTokenizer,
+    /// GPT-4 numbers the 256 single-byte tokens in an order of its own. `inner` works on plain byte
+    /// values, and only the ids going out and in are renumbered: this is GPT-4's id of each byte.
+    priv byte_to_id: Vec<u32>,
+    /// The inverse of `byte_to_id`.
+    priv id_to_byte: Vec<u32>,
+}
+
+/// Reads the merges from OpenAI's file `cl100k_base.tiktoken` at `path`.
+pub fn FastGPT4Tokenizer.from_file(path: str) -> FastGPT4Tokenizer needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, BadModel, BadPattern } {
+    let ranks = std.sys.Fs.read_text(path)?
+    let t = fast_gpt4_from_ranks(ranks)?
+    // An interrupted download can leave a shorter file whose lines are all fine.
+    let found = t.inner.vocab.tokens.len()
+    if found != CL100K_TOKENS { fail BadModel { line: std.num.min(found, CL100K_TOKENS) + 1 } }
+    t
+}
+
+/// Builds the tokenizer from `ranks`: a line for each token in the order of their ids, with its
+/// bytes in base64, a space and the id.
+priv fn fast_gpt4_from_ranks(ranks: str) -> FastGPT4Tokenizer fails { BadModel, BadPattern } {
+    let inner = FastRegexTokenizer.new(GPT4_SPLIT_PATTERN)?
+    inner.register_special_tokens(gpt4_special_tokens())
+    let byte_to_id: Vec<u32> = Vec.filled(256, std.u32.MAX)
+    let id_to_byte: Vec<u32> = []
+    let ids: Vec<u32> = []
+    let lines = std.text.lines_views(ranks)
+    for i in 0..lines.len() {
+        let .Some(token) = parse_rank(lines[i], i) else { fail BadModel { line: i + 1 } }
+        ids.clear()
+        push_byte_ids(mut ids, token)
+        if i < 256 {
+            if ids.len() != 1 || byte_to_id[ids[0].to_u64()] != std.u32.MAX { fail BadModel { line: i + 1 } }
+            byte_to_id[ids[0].to_u64()] = i.to_u32()
+            id_to_byte.push(ids[0])
+        } else {
+            // A token was made by merging what the merges before it make of its bytes, so applying
+            // those leaves exactly its pair. See https://github.com/openai/tiktoken/issues/60
+            apply_merges(inner.vocab.merges, mut ids)
+            if ids.len() != 2 { fail BadModel { line: i + 1 } }
+            let _ = add_merge(mut inner.vocab, Pair { a: ids[0], b: ids[1] })
+        }
+    }
+    if lines.len() < 256 { fail BadModel { line: lines.len() + 1 } }
+    FastGPT4Tokenizer { inner, byte_to_id, id_to_byte }
+}
+
+/// Encodes `text` with its special tokens handled as `allowed` says.
+pub fn FastGPT4Tokenizer.encode(t: FastGPT4Tokenizer, text: str, allowed: AllowedSpecial) -> Vec<u32> fails { SpecialTokenFound, SplitLimitExceeded } {
+    let ids = t.inner.encode(text, allowed)?
+    for id in mut ids {
+        if id < 256 { id = t.byte_to_id[id.to_u64()] }
+    }
+    ids
+}
+
+/// The text of `ids`, special tokens included. See `BasicTokenizer.decode` for what is not UTF-8.
+pub fn FastGPT4Tokenizer.decode(t: FastGPT4Tokenizer, ids: [u32]) -> str fails { UnknownToken } {
+    let plain = [if id < 256 { t.id_to_byte[id.to_u64()] } else { id } for id in ids]
+    t.inner.decode(plain)?
+}

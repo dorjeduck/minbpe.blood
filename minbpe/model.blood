@@ -1,0 +1,50 @@
+namespace minbpe
+
+/// Two adjacent token ids.
+@derive(Copy, Eq, Hash, Show)
+pub struct Pair { pub a: u32, pub b: u32 }
+
+/// The text ran out of pairs to merge: `largest` is the largest vocab size it supports.
+@derive(Copy, Eq, Show)
+pub struct VocabTooLarge { pub largest: u32 }
+
+/// An id that is not in the vocabulary.
+@derive(Copy, Eq, Show)
+pub struct UnknownToken { pub id: u32 }
+
+/// Not a model the tokenizer can load; `line` is the first bad line, counted from 1.
+@derive(Copy, Eq, Show)
+pub struct BadModel { pub line: u64 }
+
+/// The first line of every model file.
+priv const MODEL_VERSION: str = "minbpe v1"
+
+/// A model file: the version, the split pattern, the number of special tokens and each of them, then
+/// the merges, one pair per line.
+priv fn model_text(pattern: str, special: Map<str, u32>, merges: [Pair]) -> str {
+    let model = "$MODEL_VERSION\n$pattern\n${special.len()}\n"
+    for i in 0..special.len() { model.push("${special.keys_view()[i]} ${special.values_view()[i]}\n") }
+    for pair in merges { model.push("${pair.a} ${pair.b}\n") }
+    model
+}
+
+/// Reads the merges back from `lines[from]` to the end, each with the id it makes.
+priv fn parse_merges(lines: Vec<view str>, from: u64) -> Map<Pair, u32> fails { BadModel } {
+    let merges: Map<Pair, u32> = Map.new()
+    for i in from..lines.len() {
+        let .Some(pair) = parse_pair(lines[i]) else { fail BadModel { line: i + 1 } }
+        // A merge can only join tokens that exist by then, and is learned once.
+        let id = 256 + merges.len().to_u32()
+        if pair.a >= id || pair.b >= id || merges.contains(pair) { fail BadModel { line: i + 1 } }
+        merges.insert(pair, id)
+    }
+    merges
+}
+
+priv fn parse_pair(line: str) -> Option<Pair> {
+    let parts = std.text.split_views(line, " ")
+    if parts.len() != 2 { return .None }
+    let a: Option<u32> = try std.num.parse_u32(parts[0])
+    let b: Option<u32> = try std.num.parse_u32(parts[1])
+    .Some(Pair { a: a?, b: b? })
+}

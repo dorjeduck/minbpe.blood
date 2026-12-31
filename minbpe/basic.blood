@@ -1,33 +1,51 @@
 namespace minbpe
 
 /// The simplest byte pair encoding tokenizer: it runs directly on the bytes of the text.
-pub struct BasicTokenizer { priv vocab: Vocab }
+///
+/// A faithful port of minbpe's BasicTokenizer. `FastBasicTokenizer` gives the same results faster.
+pub struct BasicTokenizer {
+    /// The id that each merged pair makes, in the order learned.
+    priv merges: Map<Pair, u32>,
+    /// The bytes of each token.
+    priv vocab: Map<u32, Vec<u8>>,
+}
 
 /// A tokenizer that knows only the 256 single-byte tokens.
-pub fn BasicTokenizer.new() -> BasicTokenizer { BasicTokenizer { vocab: byte_vocab() } }
+pub fn BasicTokenizer.new() -> BasicTokenizer { BasicTokenizer { merges: Map.new(), vocab: build_vocab(Map.new()) } }
 
 /// Learns `vocab_size - 256` merges from `text`, replacing anything learned before.
 pub fn BasicTokenizer.train(mut t: BasicTokenizer, text: str, vocab_size: u32) fails { VocabTooLarge }
     requires vocab_size >= 256
 {
-    let ids: Vec<u32> = []
-    push_byte_ids(mut ids, text)
-    t.vocab = learn(mut ids, vocab_size)?
+    let ids = byte_ids(text)
+
+    // iteratively merge the most common pairs to create new tokens
+    let merges: Map<Pair, u32> = Map.new()
+    let vocab = build_vocab(merges)
+    for id in 256..vocab_size {
+        // count up the number of times every consecutive pair appears
+        let stats: Map<Pair, u64> = Map.new()
+        get_stats(ids, mut stats)
+        // find the pair with the highest count
+        let .Some(pair) = most_frequent_pair(stats) else { fail VocabTooLarge { largest: id } }
+        // replace all occurrences of the pair with the next available id
+        ids = merge(ids, pair, id)
+        // save the merge
+        merges.insert(pair, id)
+        add_token(mut vocab, pair, id)
+    }
+    t.merges = move merges
+    t.vocab = move vocab
 }
 
-pub fn BasicTokenizer.encode(t: BasicTokenizer, text: str) -> Vec<u32> {
-    let ids: Vec<u32> = []
-    push_byte_ids(mut ids, text)
-    apply_merges(t.vocab.merges, mut ids)
-    ids
-}
+pub fn BasicTokenizer.encode(t: BasicTokenizer, text: str) -> Vec<u32> { encode_bytes(text, t.merges) }
 
 /// The text of `ids`. A token can hold part of a UTF-8 sequence, so the bytes are joined first and
 /// decoded once; what is still not UTF-8 becomes U+FFFD, as in minbpe.
 pub fn BasicTokenizer.decode(t: BasicTokenizer, ids: [u32]) -> str fails { UnknownToken } {
     let bytes: Vec<u8> = []
     for id in ids {
-        let .Some(token) = t.vocab.tokens.get_view(id.to_u64()) else { fail UnknownToken { id } }
+        let .Some(token) = t.vocab.get_view(id) else { fail UnknownToken { id } }
         bytes.append_copy(token)
     }
     std.Vec.into_str_lossy(move bytes)
@@ -36,9 +54,7 @@ pub fn BasicTokenizer.decode(t: BasicTokenizer, ids: [u32]) -> str fails { Unkno
 /// Writes `prefix` + ".model", the file `load` reads back.
 pub fn BasicTokenizer.save(t: BasicTokenizer, prefix: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     // no split pattern and no special tokens
-    let model = "$MODEL_VERSION\n\n0\n"
-    push_merges(mut model, t.vocab)
-    std.sys.write_text("${prefix}.model", model)?
+    std.sys.write_text("${prefix}.model", model_text("", Map.new(), t.merges.keys_view()))?
 }
 
 /// Reads `prefix` + ".model", replacing anything learned before.
@@ -49,5 +65,6 @@ pub fn BasicTokenizer.load(mut t: BasicTokenizer, prefix: str) needs { std.sys.F
     for i in 0..header.len() {
         if i >= lines.len() || lines[i] != header[i] { fail BadModel { line: i + 1 } }
     }
-    t.vocab = parse_merges(lines, header.len())?
+    t.merges = parse_merges(lines, header.len())?
+    t.vocab = build_vocab(t.merges)
 }

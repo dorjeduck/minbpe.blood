@@ -1,9 +1,5 @@
 namespace minbpe
 
-/// Two adjacent token ids.
-@derive(Copy, Eq, Show)
-pub struct Pair { pub a: u32, pub b: u32 }
-
 /// The pair `(a, b)` as one word, which hashes cheaper than a struct. `split_key` is the inverse.
 priv fn pair_key(a: u32, b: u32) -> u64 { (a.to_u64() << 32) | b.to_u64() }
 
@@ -47,7 +43,7 @@ priv fn most_frequent(counts: PairTable) -> Option<u64> {
 }
 
 /// Replaces every occurrence of `pair` in `ids` with `id`, in place.
-priv fn merge(mut ids: Vec<u32>, pair: Pair, id: u32) {
+priv fn merge_in_place(mut ids: Vec<u32>, pair: Pair, id: u32) {
     let n = ids.len()
     let read: u64 = 0
     let kept: u64 = 0
@@ -80,6 +76,6 @@ priv fn apply_merges(merges: PairTable, mut ids: Vec<u32>) {
             last = id
         }
         if first == std.u64.MAX { return }
-        merge(mut ids, split_key(key), first.to_u32())
+        merge_in_place(mut ids, split_key(key), first.to_u32())
     }
 }

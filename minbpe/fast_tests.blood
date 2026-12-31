@@ -1,0 +1,175 @@
+namespace minbpe
+
+// The Fast tokenizers must give the same results as the faithful ones.
+
+priv fn sample_texts() -> Vec<str> {
+    [
+        "",
+        "?",
+        "hello world!!!? (안녕하세요!) lol123 😉",
+        "  \n\n\t x  \r\n",
+        "<|endoftext|>Hello world<|fim_prefix|><|endofprompt|> this is one document <|endoftext",
+    ]
+}
+
+test "fast basic gives the same results" {
+    provide { std.sys.Host } {
+        let corpus = std.sys.Fs.read_text("tests/taylorswift.txt")?
+        let simple = BasicTokenizer.new()
+        let fast = FastBasicTokenizer.new()
+        simple.train(corpus, 512)?
+        fast.train(corpus, 512)?
+        assert vocab_pairs(fast.vocab) == simple.merges.keys_view()
+
+        let loaded = FastBasicTokenizer.new()
+        loaded.load("tests/basic")?
+        let texts = sample_texts()
+        texts.push(corpus.clone())
+        for text in texts {
+            let ids = simple.encode(text)
+            assert fast.encode(text) == ids
+            assert loaded.encode(text) == ids
+            assert fast.decode(ids)? == text
+            assert loaded.decode(ids)? == text
+        }
+    }
+}
+
+test "fast regex gives the same results" {
+    provide { std.sys.Host } {
+        let corpus = std.sys.Fs.read_text("tests/taylorswift.txt")?
+        let texts = sample_texts()
+        texts.push(corpus.clone())
+        for pattern in [GPT4_SPLIT_PATTERN, GPT2_SPLIT_PATTERN] {
+            let simple = RegexTokenizer.new(pattern)?
+            let fast = FastRegexTokenizer.new(pattern)?
+            simple.register_special_tokens(gpt4_special_tokens())
+            fast.register_special_tokens(gpt4_special_tokens())
+            simple.train(corpus, 512)?
+            fast.train(corpus, 512)?
+            assert vocab_pairs(fast.vocab) == simple.merges.keys_view()
+            for text in texts {
+                let ids = simple.encode(text, .All)?
+                assert fast.encode(text, .All)? == ids
+                assert fast.encode(text, .None)? == simple.encode(text, .None)?
+                assert fast.decode(ids)? == text
+            }
+        }
+    }
+}
+
+test "fast save and load use the same files" {
+    provide { std.sys.MemFs } {
+        let text = "hello world hello<|endoftext|>"
+        let simple = RegexTokenizer.new(GPT2_SPLIT_PATTERN)?
+        simple.register_special_tokens(gpt4_special_tokens())
+        simple.train("hello world hello", 260)?
+        simple.save("simple")?
+        let fast = FastRegexTokenizer.new(GPT4_SPLIT_PATTERN)?
+        fast.load("simple")?
+        assert fast.encode(text, .All)? == simple.encode(text, .All)?
+        fast.save("fast")?
+        assert std.sys.Fs.read_text("fast.model")? == std.sys.Fs.read_text("simple.model")?
+
+        let basic = BasicTokenizer.new()
+        basic.train("aaabdaaabac", 256 + 3)?
+        basic.save("simple")?
+        let fast_basic = FastBasicTokenizer.new()
+        fast_basic.load("simple")?
+        fast_basic.save("fast")?
+        assert std.sys.Fs.read_text("fast.model")? == std.sys.Fs.read_text("simple.model")?
+    }
+}
+
+test "fast fails as the faithful version does" {
+    let basic = FastBasicTokenizer.new()
+    let largest: u32 = try { basic.train("abab", 256 + 8)?; 0 } catch { VocabTooLarge { largest } => largest }
+    assert largest == 258
+    let unknown: u32 = try { let _ = basic.decode([97, 256])?; 0 } catch { UnknownToken { id } => id }
+    assert unknown == 256
+
+    let split = FastRegexTokenizer.new(GPT4_SPLIT_PATTERN)?
+    split.register_special_tokens(gpt4_special_tokens())
+    let found = try { let _ = split.encode("hello<|endoftext|>world", .NoneRaise)?; "" } catch { SpecialTokenFound { token } => token, _ => ? }
+    assert found == "<|endoftext|>"
+}
+
+test "fast GPT-4 recovers the same merges" {
+    let ranks = std.text.join(small_ranks(), "\n")
+    let simple = gpt4_from_ranks(ranks)?
+    let fast = fast_gpt4_from_ranks(ranks)?
+    let text = "the the at<|endoftext|>"
+    let ids = simple.encode(text, .All)?
+    assert fast.encode(text, .All)? == ids
+    assert fast.decode(ids)? == text
+
+    // Nothing merges any two of its bytes, so its pair cannot be recovered.
+    let line: u64 = try { let _ = fast_gpt4_from_ranks("$ranks\n${rank_line("xyz", 259)}")?; 0 } catch { BadModel { line } => line, _ => ? }
+    assert line == 260
+}
+
+// Checks nothing without the file, as the test against tiktoken in gpt4_tests.blood.
+test "fast GPT-4 gives the same results" {
+    provide { std.sys.Host } {
+        if !std.sys.Fs.exists("cl100k_base.tiktoken")? { return }
+        let simple = GPT4Tokenizer.from_file("cl100k_base.tiktoken")?
+        let fast = FastGPT4Tokenizer.from_file("cl100k_base.tiktoken")?
+        assert vocab_pairs(fast.inner.vocab) == simple.inner.merges.keys_view()
+        let texts = sample_texts()
+        texts.push(std.sys.Fs.read_text("tests/taylorswift.txt")?)
+        for text in texts {
+            let ids = simple.encode(text, .All)?
+            assert fast.encode(text, .All)? == ids
+            assert fast.encode(text, .None)? == simple.encode(text, .None)?
+            assert fast.decode(ids)? == text
+        }
+    }
+}
+
+test "merge_in_place handles overlapping runs" {
+    let ids: Vec<u32> = [97, 97, 97, 98, 97, 97]
+    merge_in_place(mut ids, Pair { a: 97, b: 97 }, 256)
+    assert ids == [256, 97, 98, 256]
+}
+
+test "a tie in a pair table goes to the pair that occurs first" {
+    let counts = new_table(10)
+    count_pairs([99, 100, 97, 98], mut counts)
+    assert most_frequent(counts) == .Some(pair_key(99, 100))
+}
+
+test "a pair with a chunk separator is never the most frequent" {
+    let counts = new_table(10)
+    let end = CHUNK_SEPARATOR
+    count_pairs([97, end, 97, end, 97, end, 98, 99], mut counts)
+    assert most_frequent(counts) == .Some(pair_key(98, 99))
+    clear_table(mut counts)
+    count_pairs([97, end, 97, end], mut counts)
+    assert most_frequent(counts) == .None
+}
+
+test "a pair table keeps values and insertion order as it grows" {
+    let t = new_table(2)
+    for i in 0..1000 { insert_new(mut t, i * 7919, i) }
+    for i in 0..1000 { assert lookup(t, i * 7919) == .Some(i) }
+    assert lookup(t, 1) == .None
+    assert table_keys(t) == [i * 7919 for i in 0..1000]
+
+    increment(mut t, 7919)
+    increment(mut t, 1)
+    assert lookup(t, 7919) == .Some(2)
+    assert lookup(t, 1) == .Some(1)
+
+    clear_table(mut t)
+    assert table_keys(t).is_empty()
+    assert lookup(t, 7919) == .None
+}
+
+test "a pair key splits back into its pair" {
+    let ids: Vec<u32> = [0, 1, 255, 256, 100257, std.u32.MAX]
+    for a in ids {
+        for b in ids {
+            assert split_key(pair_key(a, b)) == Pair { a, b }
+        }
+    }
+}
