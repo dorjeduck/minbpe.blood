@@ -1,0 +1,127 @@
+namespace minbpe
+
+priv fn trained_regex(text: str, vocab_size: u32) -> RegexTokenizer fails { BadPattern, SplitLimitExceeded, VocabTooLarge } {
+    let t = RegexTokenizer.new(GPT4_SPLIT_PATTERN)?
+    t.register_special_tokens(gpt4_special_tokens())
+    t.train(text, vocab_size)?
+    t
+}
+
+priv fn chunks(pattern: str, text: str) -> Vec<str> fails { BadPattern, SplitLimitExceeded } {
+    let t = RegexTokenizer.new(pattern)?
+    [text[span.lo..span.hi].clone() for span in split(t.splitter, text)?]
+}
+
+// The expected chunks are those of Python's `regex.findall`.
+test "the split patterns cut text as Python does" {
+    let text = "Hello I'LL we've 12345 你好 naïve!!\r\n\n  x \n"
+    assert chunks(GPT2_SPLIT_PATTERN, text)? == ["Hello", " I", "'", "LL", " we", "'ve", " 12345", " 你好", " naïve", "!!", "\r\n\n ", " x", " \n"]
+    assert chunks(GPT4_SPLIT_PATTERN, text)? == ["Hello", " I", "'LL", " we", "'ve", " ", "123", "45", " 你好", " naïve", "!!\r\n\n", " ", " x", " \n"]
+}
+
+test "a pattern that can match nothing still ends" {
+    assert chunks("b*", "aébb")? == ["bb"]
+}
+
+test "a broken pattern is refused with its place" {
+    let at: (u64, u64) = try { let _ = RegexTokenizer.new("ab(c")?; (0, 0) } catch { BadPattern { from, to, .. } => (from, to) }
+    assert at != (0, 0)
+}
+
+test "regex training on the corpus learns minbpe's merges and round-trips" {
+    provide { std.sys.Host } {
+        let text = std.sys.Fs.read_text("tests/taylorswift.txt")?
+        let t = trained_regex(text, 512)?
+
+        let reference = RegexTokenizer.new(GPT2_SPLIT_PATTERN)?
+        reference.load("tests/regex")?
+        assert reference.pattern == GPT4_SPLIT_PATTERN
+        assert t.vocab.merges.keys_view() == reference.vocab.merges.keys_view()
+
+        let ids = t.encode(text, .All)?
+        assert ids.len() < text.len()
+        assert t.decode(ids)? == text
+    }
+}
+
+// The expected ids are those of minbpe.mojo.
+test "special tokens encode as minbpe.mojo does" {
+    provide { std.sys.Host } {
+        let t = RegexTokenizer.new(GPT4_SPLIT_PATTERN)?
+        t.load("tests/regex")?
+        let text = "<|endoftext|>hello world<|fim_prefix|>The <|endofprompt|><|endoftext|> <|endoftext"
+        let ids = t.encode(text, .All)?
+        assert ids == [100257, 263, 301, 111, 340, 258, 509, 100258, 84, 263, 32, 100276, 100257, 32, 60, 124, 290, 100, 111, 279, 101, 120, 116]
+        assert t.decode(ids)? == text
+    }
+}
+
+test "none encodes a special token as ordinary text" {
+    let t = trained_regex("hello world hello", 260)?
+    let text = "hello<|endoftext|>world"
+    let ids = t.encode(text, .None)?
+    assert !ids.contains(100257)
+    assert t.decode(ids)? == text
+}
+
+test "none_raise fails on a special token and names it" {
+    let t = trained_regex("hello world hello", 260)?
+    assert t.decode(t.encode("hello", .NoneRaise)?)? == "hello"
+    let found = try { let _ = t.encode("hello<|endoftext|>world", .NoneRaise)?; "" } catch { SpecialTokenFound { token } => token, _ => ? }
+    assert found == "<|endoftext|>"
+}
+
+test "of two special tokens at one place the first registered wins" {
+    let t = RegexTokenizer.new(GPT4_SPLIT_PATTERN)?
+    t.register_special_tokens([("<a>", 300), ("<a><b>", 301), ("<b>", 302)])
+    assert t.encode("<a><b>", .All)? == [300, 302]
+}
+
+test "regex save and load keep the pattern, special tokens and merges" {
+    provide { std.sys.MemFs } {
+        let text = "hello world hello<|endoftext|>"
+        let t = RegexTokenizer.new(GPT2_SPLIT_PATTERN)?
+        t.register_special_tokens(gpt4_special_tokens())
+        t.train("hello world hello", 260)?
+        t.save("toy")?
+
+        let loaded = RegexTokenizer.new(GPT4_SPLIT_PATTERN)?
+        loaded.load("toy")?
+        assert loaded.pattern == GPT2_SPLIT_PATTERN
+        assert loaded.encode(text, .All)? == t.encode(text, .All)?
+        assert loaded.decode(loaded.encode(text, .All)?)? == text
+    }
+}
+
+test "regex load refuses a broken model and names the line" {
+    provide { std.sys.MemFs } {
+        let broken: Vec<(str, u64)> = [
+            ("", 1),
+            ("minbpe v2\n", 1),
+            ("minbpe v1\n\n0\n", 2),
+            ("minbpe v1\n.\n", 3),
+            ("minbpe v1\n.\nx\n", 3),
+            ("minbpe v1\n.\n2\n<a> 300\n", 5),
+            ("minbpe v1\n.\n1\n 300\n", 4),
+            ("minbpe v1\n.\n1\n<a> 300\n97 256\n", 5),
+        ]
+        for (model, line) in broken {
+            std.sys.write_text("bad.model", model)?
+            let t = RegexTokenizer.new(GPT4_SPLIT_PATTERN)?
+            let refused: u64 = try { t.load("bad")?; 0 } catch { BadModel { line } => line, _ => ? }
+            assert refused == line
+        }
+    }
+}
+
+test "regex training again keeps the special tokens" {
+    let t = trained_regex("hello world hello", 260)?
+    t.train("aaabdaaabac", 256 + 3)?
+    assert t.encode("aaabdaaabac<|endoftext|>", .All)? == [258, 100, 258, 97, 99, 100257]
+}
+
+test "a vocab size the chunks cannot reach fails" {
+    let t = RegexTokenizer.new(GPT4_SPLIT_PATTERN)?
+    let largest: u32 = try { t.train("abab", 256 + 8)?; 0 } catch { VocabTooLarge { largest } => largest, _ => ? }
+    assert largest == 258
+}

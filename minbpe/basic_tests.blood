@@ -19,7 +19,7 @@ test "training on the corpus learns minbpe's merges and round-trips" {
 
         let reference = BasicTokenizer.new()
         reference.load("tests/basic")?
-        assert t.merges.keys_view() == reference.merges.keys_view()
+        assert t.vocab.merges.keys_view() == reference.vocab.merges.keys_view()
 
         let ids = t.encode(text)
         assert ids.len() < text.len()

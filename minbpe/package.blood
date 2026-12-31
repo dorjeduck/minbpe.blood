@@ -2,4 +2,5 @@ Package {
     name: "minbpe"
     version: "0.1.0"
     caps: [.Fs]
+    deps: [Dep { name: "regex", source: .Blood }]
 }
