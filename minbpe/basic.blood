@@ -10,12 +10,14 @@ pub fn BasicTokenizer.new() -> BasicTokenizer { BasicTokenizer { vocab: byte_voc
 pub fn BasicTokenizer.train(mut t: BasicTokenizer, text: str, vocab_size: u32) fails { VocabTooLarge }
     requires vocab_size >= 256
 {
-    let chunks: Vec<Vec<u32>> = [byte_ids(text)]
-    t.vocab = learn(mut chunks, vocab_size)?
+    let ids: Vec<u32> = []
+    push_byte_ids(mut ids, text)
+    t.vocab = learn(mut ids, vocab_size)?
 }
 
 pub fn BasicTokenizer.encode(t: BasicTokenizer, text: str) -> Vec<u32> {
-    let ids = byte_ids(text)
+    let ids: Vec<u32> = []
+    push_byte_ids(mut ids, text)
     apply_merges(t.vocab.merges, mut ids)
     ids
 }

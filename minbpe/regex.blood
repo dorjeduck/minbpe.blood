@@ -78,9 +78,12 @@ pub fn RegexTokenizer.register_special_tokens(mut t: RegexTokenizer, tokens: [(s
 pub fn RegexTokenizer.train(mut t: RegexTokenizer, text: str, vocab_size: u32) fails { VocabTooLarge, SplitLimitExceeded }
     requires vocab_size >= 256
 {
-    let chunks: Vec<Vec<u32>> = []
-    for span in split(t.splitter, text)? { chunks.push(byte_ids(text[span.lo..span.hi])) }
-    t.vocab = learn(mut chunks, vocab_size)?
+    let ids: Vec<u32> = []
+    for span in split(t.splitter, text)? {
+        push_byte_ids(mut ids, text[span.lo..span.hi])
+        ids.push(CHUNK_SEPARATOR)
+    }
+    t.vocab = learn(mut ids, vocab_size)?
 }
 
 /// The chunks of `text` that `splitter` matches, in order.
@@ -132,8 +135,10 @@ pub fn RegexTokenizer.encode(t: RegexTokenizer, text: str, allowed: AllowedSpeci
 
 /// Appends the ids of `text` to `ids`, special tokens or not.
 priv fn push_ordinary(t: RegexTokenizer, text: str, mut ids: Vec<u32>) fails { SplitLimitExceeded } {
+    let chunk: Vec<u32> = []
     for span in split(t.splitter, text)? {
-        let chunk = byte_ids(text[span.lo..span.hi])
+        chunk.clear()
+        push_byte_ids(mut chunk, text[span.lo..span.hi])
         apply_merges(t.vocab.merges, mut chunk)
         ids.append_copy(chunk)
     }

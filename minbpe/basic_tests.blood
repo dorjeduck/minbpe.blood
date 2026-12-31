@@ -19,7 +19,7 @@ test "training on the corpus learns minbpe's merges and round-trips" {
 
         let reference = BasicTokenizer.new()
         reference.load("tests/basic")?
-        assert t.vocab.merges.keys_view() == reference.vocab.merges.keys_view()
+        assert table_keys(t.vocab.merges) == table_keys(reference.vocab.merges)
 
         let ids = t.encode(text)
         assert ids.len() < text.len()
@@ -106,9 +106,36 @@ test "merge handles overlapping runs" {
 }
 
 test "ties go to the pair that occurs first" {
-    let counts: Map<u64, u64> = Map.new()
+    let counts = new_table(10)
     count_pairs([99, 100, 97, 98], mut counts)
     assert most_frequent(counts) == .Some(pair_key(99, 100))
+}
+
+test "a pair with a chunk separator is never the most frequent" {
+    let counts = new_table(10)
+    let end = CHUNK_SEPARATOR
+    count_pairs([97, end, 97, end, 97, end, 98, 99], mut counts)
+    assert most_frequent(counts) == .Some(pair_key(98, 99))
+    clear_table(mut counts)
+    count_pairs([97, end, 97, end], mut counts)
+    assert most_frequent(counts) == .None
+}
+
+test "a pair table keeps values and insertion order as it grows" {
+    let t = new_table(2)
+    for i in 0..1000 { insert_new(mut t, i * 7919, i) }
+    for i in 0..1000 { assert lookup(t, i * 7919) == .Some(i) }
+    assert lookup(t, 1) == .None
+    assert table_keys(t) == [i * 7919 for i in 0..1000]
+
+    increment(mut t, 7919)
+    increment(mut t, 1)
+    assert lookup(t, 7919) == .Some(2)
+    assert lookup(t, 1) == .Some(1)
+
+    clear_table(mut t)
+    assert table_keys(t).is_empty()
+    assert lookup(t, 7919) == .None
 }
 
 test "a pair key splits back into its pair" {

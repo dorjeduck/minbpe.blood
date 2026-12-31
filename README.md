@@ -71,21 +71,23 @@ If linking fails on macOS with `library not found for -lSystem`, another Clang c
 blood run --release benchmarks.main   # writes benchmarks/results/blood.json
 ```
 
-The workload is the one from `minbpe.mojo`: train a 512 token vocabulary on `tests/taylorswift.txt` (186 KB), then encode and decode the same text. Each figure is the mean of 10 timed rounds after 2 warmup rounds, in seconds.
+The workload is the one from `minbpe.mojo`: train a 512 token vocabulary on `tests/taylorswift.txt` (186 KB), then encode and decode the same text. One run takes the mean of 10 timed rounds after 2 warmup rounds. The table shows the median of five such runs of each program, taken in turns, in seconds. Above 1.00x means Blood is faster.
 
 | | Mojo | Blood | Blood vs Mojo |
 |---|---:|---:|---:|
-| Basic — training | 0.2390 | 0.1279 | 1.87x |
-| Basic — encoding | 0.2838 | 0.1876 | 1.51x |
-| Basic — decoding | 0.0011 | 0.0006 | 1.94x |
-| Basic — total | 0.5239 | 0.3161 | 1.66x |
-| Regex — training | 0.2966 | 0.2038 | 1.46x |
-| Regex — encoding | 0.0232 | 0.0077 | 3.01x |
-| Regex — decoding | 0.0011 | 0.0007 | 1.58x |
-| Regex — total | 0.3209 | 0.2123 | 1.51x |
-| Overall | 0.8448 | 0.5283 | 1.60x |
+| Basic — training | 0.0736 | 0.0803 | 0.92x |
+| Basic — encoding | 0.0761 | 0.0822 | 0.93x |
+| Basic — decoding | 0.0010 | 0.0006 | 1.78x |
+| Basic — total | 0.1507 | 0.1631 | 0.92x |
+| Regex — training | 0.1041 | 0.0997 | 1.04x |
+| Regex — encoding | 0.0194 | 0.0048 | 4.07x |
+| Regex — decoding | 0.0010 | 0.0007 | 1.54x |
+| Regex — total | 0.1247 | 0.1051 | 1.19x |
+| Overall | 0.2747 | 0.2683 | 1.02x |
 
-Measured on a MacBook Pro (Apple M2 Pro, 16 GB, macOS 27.3.1) with Blood 0.0.28 and `minbpe.mojo` at `f6d325c` (Mojo 1.0). The algorithm is the same, but the data structures are not: this port stores token ids in 32 bits instead of 64 and counts pairs directly in Blood's insertion-ordered `Map`. The regex engines differ too: `minbpe.mojo` calls Python's `regex`. So this compares two programs, not two languages.
+Overall the two are about equally fast. Mojo is ahead in training and encoding with `BasicTokenizer`. Blood's largest lead, encoding with `RegexTokenizer`, comes with a different regex engine: `minbpe.mojo` calls Python's `regex`, this port uses Blood's own `regex` package.
+
+Measured on a MacBook Pro (Apple M2 Pro, 16 GB, macOS 27.3.1) with Blood 0.0.28 and `minbpe.mojo` at `eaf53f5` (Mojo 1.3). Both use the same algorithm and the same design of hash table for pairs, which this port takes from `minbpe.mojo`.
 
 ## License
 

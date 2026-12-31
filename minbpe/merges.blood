@@ -9,31 +9,39 @@ priv fn pair_key(a: u32, b: u32) -> u64 { (a.to_u64() << 32) | b.to_u64() }
 
 priv fn split_key(key: u64) -> Pair { Pair { a: (key >> 32).to_u32(), b: (key & 0xFFFFFFFF).to_u32() } }
 
-/// The bytes of `text` as token ids.
-priv fn byte_ids(text: str) -> Vec<u32> {
+/// Stands after each text chunk when training on one list of ids. Pairs that contain it are counted
+/// like any other, which is cheaper than testing for them, but `most_frequent` never returns one.
+priv const CHUNK_SEPARATOR: u32 = 0xFFFFFFFE
+
+/// Appends the bytes of `text` to `ids`, each as a token id.
+priv fn push_byte_ids(mut ids: Vec<u32>, text: str) {
     let bytes: [u8] = text
-    [b.to_u32() for b in bytes]
+    ids.reserve(bytes.len())
+    for b in bytes { ids.push(b.to_u32()) }
 }
 
 /// Adds the adjacent pairs of `ids` to `counts`, keyed by `pair_key`.
-priv fn count_pairs(ids: [u32], mut counts: Map<u64, u64>) {
-    for i in 1..ids.len() {
-        let at = counts.ensure(pair_key(ids[i - 1], ids[i]), 0)
-        let values = counts.values_view_mut()
-        values[at] += 1
+priv fn count_pairs(ids: [u32], mut counts: PairTable) {
+    if ids.is_empty() { return }
+    let last = ids[0]
+    for id in ids[1..ids.len()] {
+        increment(mut counts, pair_key(last, id))
+        last = id
     }
 }
 
-/// The key of the most frequent pair. `Map` keeps insertion order, so a tie goes to the pair that
-/// occurred first, as in minbpe.
-priv fn most_frequent(counts: Map<u64, u64>) -> Option<u64> {
+/// The key of the most frequent pair. A tie goes to the pair that occurred first, as in minbpe.
+priv fn most_frequent(counts: PairTable) -> Option<u64> {
     let best: Option<u64> = .None
     let most: u64 = 0
-    let values = counts.values_view()
-    for i in 0..values.len() {
-        if values[i] > most {
-            most = values[i]
-            best = .Some(counts.keys_view()[i])
+    for slot in counts.order {
+        let entry = counts.entries[slot]
+        if entry.value > most {
+            let pair = split_key(entry.key)
+            if pair.a != CHUNK_SEPARATOR && pair.b != CHUNK_SEPARATOR {
+                most = entry.value
+                best = .Some(entry.key)
+            }
         }
     }
     best
@@ -58,20 +66,21 @@ priv fn merge(mut ids: Vec<u32>, pair: Pair, id: u32) {
 }
 
 /// Applies `merges` to `ids`, the earliest learned first, until none is left to apply.
-priv fn apply_merges(merges: Map<u64, u32>, mut ids: Vec<u32>) {
-    while true {
-        let first: Option<u32> = .None
+priv fn apply_merges(merges: PairTable, mut ids: Vec<u32>) {
+    while ids.len() > 1 {
+        let first: u64 = std.u64.MAX
         let key: u64 = 0
-        for i in 1..ids.len() {
-            let k = pair_key(ids[i - 1], ids[i])
-            if merges.get_view(k) is .Some(id) {
-                if id < (first ?? std.u32.MAX) {
-                    first = .Some(id)
-                    key = k
-                }
+        let last = ids[0]
+        for id in ids[1..ids.len()] {
+            let k = pair_key(last, id)
+            let entry = merges.entries[find_slot(merges, k)]
+            if entry.key == k && entry.value < first {
+                first = entry.value
+                key = k
             }
+            last = id
         }
-        let .Some(id) = first else { return }
-        merge(mut ids, split_key(key), id)
+        if first == std.u64.MAX { return }
+        merge(mut ids, split_key(key), first.to_u32())
     }
 }

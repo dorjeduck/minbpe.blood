@@ -36,7 +36,7 @@ test "regex training on the corpus learns minbpe's merges and round-trips" {
         let reference = RegexTokenizer.new(GPT2_SPLIT_PATTERN)?
         reference.load("tests/regex")?
         assert reference.pattern == GPT4_SPLIT_PATTERN
-        assert t.vocab.merges.keys_view() == reference.vocab.merges.keys_view()
+        assert table_keys(t.vocab.merges) == table_keys(reference.vocab.merges)
 
         let ids = t.encode(text, .All)?
         assert ids.len() < text.len()

@@ -1,15 +1,15 @@
 {
   "basic": {
-    "training_time": 0.1279285958,
-    "encoding_time": 0.1875578584,
-    "decoding_time": 0.0005723291,
-    "total_time": 0.3160587833
+    "training_time": 0.0803062834,
+    "encoding_time": 0.0821944708,
+    "decoding_time": 0.0005709208,
+    "total_time": 0.163071675
   },
   "regex": {
-    "training_time": 0.2038448333,
-    "encoding_time": 0.007702375,
-    "decoding_time": 0.0007057416,
-    "total_time": 0.21225294990000002
+    "training_time": 0.099594125,
+    "encoding_time": 0.0047507709,
+    "decoding_time": 0.0006805458,
+    "total_time": 0.10502544170000001
   },
-  "overall_total_time": 0.5283117332
+  "overall_total_time": 0.2680971167
 }

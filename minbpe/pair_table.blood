@@ -1,0 +1,78 @@
+namespace minbpe
+
+/// Marks a free slot. No pair of tokens has this key: both ids would be `std.u32.MAX`.
+priv const FREE: u64 = 0xFFFFFFFFFFFFFFFF
+
+@derive(Copy)
+priv struct PairEntry { key: u64, value: u64 }
+
+/// A hash table from a `pair_key` to a number, ported from minbpe.mojo.
+///
+/// Counting pairs and looking up merges is nearly all the work in BPE. This table does only what
+/// those two loops need: integer keys, no removal, and key and value side by side, so that a hit
+/// costs a single memory access. Entries remember their insertion order, which settles ties between
+/// equally frequent pairs.
+priv struct PairTable {
+    /// The slots, a power of two. At most one in eight is used, which makes collisions rare.
+    entries: Vec<PairEntry>,
+    /// The used slots, in insertion order.
+    order: Vec<u64>,
+    /// 64 minus the bits of a slot number.
+    shift: u64,
+}
+
+/// An empty table of `2^bits` slots.
+priv fn new_table(bits: u64) -> PairTable {
+    PairTable { entries: Vec.filled(1 << bits, PairEntry { key: FREE, value: 0 }), order: [], shift: 64 - bits }
+}
+
+priv fn clear_table(mut t: PairTable) {
+    for slot in t.order { t.entries[slot].key = FREE }
+    t.order.clear()
+}
+
+/// The slot that holds `key`, or the free slot where it belongs.
+@inline(always)
+priv fn find_slot(t: PairTable, key: u64) -> u64 {
+    let entries = t.entries.view_of()
+    // Fibonacci hashing: the high bits of the product are well mixed.
+    let slot = key.wrapping_mul(0x9E3779B97F4A7C15) >> t.shift
+    loop {
+        let found = entries[slot].key
+        if found == key || found == FREE { return slot }
+        slot = (slot + 1) & (entries.len() - 1)
+    }
+}
+
+@inline(always)
+priv fn lookup(t: PairTable, key: u64) -> Option<u64> {
+    let entry = t.entries[find_slot(t, key)]
+    if entry.key == key { .Some(entry.value) } else { .None }
+}
+
+/// Adds one to the value of `key`, starting from 0 if it is new.
+@inline(always)
+priv fn increment(mut t: PairTable, key: u64) {
+    let slot = find_slot(t, key)
+    if t.entries[slot].key == key { t.entries[slot].value += 1 } else { insert_at(mut t, slot, key, 1) }
+}
+
+/// Adds `key`, which the table must not hold yet.
+priv fn insert_new(mut t: PairTable, key: u64, value: u64) {
+    let slot = find_slot(t, key)
+    insert_at(mut t, slot, key, value)
+}
+
+@inline(never)
+priv fn insert_at(mut t: PairTable, slot: u64, key: u64, value: u64) {
+    t.entries[slot] = PairEntry { key, value }
+    t.order.push(slot)
+    if t.order.len() * 8 > t.entries.len() {
+        let bigger = new_table(65 - t.shift)
+        for used in t.order { insert_new(mut bigger, t.entries[used].key, t.entries[used].value) }
+        t = move bigger
+    }
+}
+
+/// The keys, in insertion order.
+priv fn table_keys(t: PairTable) -> Vec<u64> { [t.entries[slot].key for slot in t.order] }
