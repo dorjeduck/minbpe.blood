@@ -13,9 +13,8 @@ priv fn split_key(key: u64) -> Pair { Pair { a: (key >> 32).to_u32(), b: (key & 
 /// like any other, which is cheaper than testing for them, but `most_frequent` never returns one.
 priv const CHUNK_SEPARATOR: u32 = 0xFFFFFFFE
 
-/// Appends the bytes of `text` to `ids`, each as a token id.
-priv fn push_byte_ids(mut ids: Vec<u32>, text: str) {
-    let bytes: [u8] = text
+/// Appends `bytes` to `ids`, each as a token id.
+priv fn push_byte_ids(mut ids: Vec<u32>, bytes: [u8]) {
     ids.reserve(bytes.len())
     for b in bytes { ids.push(b.to_u32()) }
 }

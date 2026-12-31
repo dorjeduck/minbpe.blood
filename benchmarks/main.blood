@@ -4,8 +4,12 @@ namespace benchmarks
 @derive(Copy, std.Json)
 struct Times { training_time: f64, encoding_time: f64, decoding_time: f64, total_time: f64 }
 
+@derive(Copy, std.Json)
+struct LoadTimes { loading_time: f64, encoding_time: f64, decoding_time: f64, total_time: f64 }
+
+/// GPT-4's tokenizer is pretrained and stays out of the overall time.
 @derive(std.Json)
-struct Report { basic: Times, regex: Times, overall_total_time: f64 }
+struct Report { basic: Times, regex: Times, gpt4: LoadTimes, overall_total_time: f64 }
 
 /// Mean seconds of `f` over 10 timed rounds after 2 untimed ones, as minbpe.mojo measures.
 fn mean_seconds(f: || -> () from { f } fails E) -> f64 fails E {
@@ -41,13 +45,27 @@ fn bench_regex(text: str) -> Times fails { minbpe.BadPattern, minbpe.SplitLimitE
     times(train, encode, decode)
 }
 
-/// Run from the repository root.
-pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad, minbpe.BadPattern, minbpe.SplitLimitExceeded, minbpe.VocabTooLarge, minbpe.SpecialTokenFound, minbpe.UnknownToken } {
+/// Loading includes reading the file.
+fn bench_gpt4(text: str) -> LoadTimes needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, minbpe.BadModel, minbpe.BadPattern, minbpe.SplitLimitExceeded, minbpe.SpecialTokenFound, minbpe.UnknownToken } {
+    let path = "cl100k_base.tiktoken"
+    let t = minbpe.GPT4Tokenizer.from_file(path)?
+    let ids: Vec<u32> = []
+    let decoded = ""
+    let load = mean_seconds() { t = minbpe.GPT4Tokenizer.from_file(path)? }?
+    let encode = mean_seconds() { ids = t.encode(text, .All)? }?
+    let decode = mean_seconds() { decoded = t.decode(ids)? }?
+    assert decoded == text
+    LoadTimes { loading_time: load, encoding_time: encode, decoding_time: decode, total_time: load + encode + decode }
+}
+
+/// Run from the repository root, with `cl100k_base.tiktoken` in it.
+pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad, minbpe.BadModel, minbpe.BadPattern, minbpe.SplitLimitExceeded, minbpe.VocabTooLarge, minbpe.SpecialTokenFound, minbpe.UnknownToken } {
     provide { std.sys.Host } {
         let text = std.sys.Fs.read_text("tests/taylorswift.txt")?
         let basic = bench_basic(text)?
         let split = bench_regex(text)?
-        let report = Report { basic, regex: split, overall_total_time: basic.total_time + split.total_time }
+        let gpt4 = bench_gpt4(text)?
+        let report = Report { basic, regex: split, gpt4, overall_total_time: basic.total_time + split.total_time }
         let json = std.json.format_pretty(std.json.encode(report))?
         std.sys.write_text("benchmarks/results/blood.json", "$json\n")?
         std.sys.Stdio.write_out("$json\n")?

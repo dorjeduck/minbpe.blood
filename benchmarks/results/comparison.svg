@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="924" height="334" viewBox="0 0 924 334" role="img" aria-label="Time per step for minbpe.mojo and minbpe.blood" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" fill="#6e7681">
+<text x="12" y="20" font-size="14" font-weight="600">Time per step (lower is better)</text>
+<text x="12" y="38" font-size="11">Each step has its own scale.</text>
+<text x="12" y="72" font-size="12.5" font-weight="600">Basic training</text>
+<text x="92" y="96" font-size="11" text-anchor="end">Mojo</text>
+<path d="M100 84h120.1a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-120.1z" fill="#C98500"/>
+<text x="230.1" y="96" font-size="11">71.9 ms</text>
+<text x="92" y="118" font-size="11" text-anchor="end">Blood</text>
+<path d="M100 106h132.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-132.0z" fill="#D03B3B"/>
+<text x="242.0" y="118" font-size="11">78.8 ms</text>
+<line x1="100" y1="80" x2="100" y2="126" stroke="#6e7681" stroke-width="1" stroke-opacity="0.5"/>
+<text x="312" y="72" font-size="12.5" font-weight="600">Basic encoding</text>
+<text x="392" y="96" font-size="11" text-anchor="end">Mojo</text>
+<path d="M400 84h119.5a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-119.5z" fill="#C98500"/>
+<text x="529.5" y="96" font-size="11">74.7 ms</text>
+<text x="392" y="118" font-size="11" text-anchor="end">Blood</text>
+<path d="M400 106h132.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-132.0z" fill="#D03B3B"/>
+<text x="542.0" y="118" font-size="11">82.2 ms</text>
+<line x1="400" y1="80" x2="400" y2="126" stroke="#6e7681" stroke-width="1" stroke-opacity="0.5"/>
+<text x="612" y="72" font-size="12.5" font-weight="600">Basic decoding</text>
+<text x="692" y="96" font-size="11" text-anchor="end">Mojo</text>
+<path d="M700 84h89.7a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-89.7z" fill="#C98500"/>
+<text x="799.7" y="96" font-size="11">0.39 ms</text>
+<text x="692" y="118" font-size="11" text-anchor="end">Blood</text>
+<path d="M700 106h132.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-132.0z" fill="#D03B3B"/>
+<text x="842.0" y="118" font-size="11">0.56 ms</text>
+<line x1="700" y1="80" x2="700" y2="126" stroke="#6e7681" stroke-width="1" stroke-opacity="0.5"/>
+<text x="12" y="164" font-size="12.5" font-weight="600">Regex training</text>
+<text x="92" y="188" font-size="11" text-anchor="end">Mojo + Python</text>
+<path d="M100 176h132.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-132.0z" fill="#C98500"/>
+<text x="242.0" y="188" font-size="11">100.6 ms</text>
+<text x="92" y="210" font-size="11" text-anchor="end">Blood</text>
+<path d="M100 198h128.8a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-128.8z" fill="#D03B3B"/>
+<text x="238.8" y="210" font-size="11">98.2 ms</text>
+<line x1="100" y1="172" x2="100" y2="218" stroke="#6e7681" stroke-width="1" stroke-opacity="0.5"/>
+<text x="312" y="164" font-size="12.5" font-weight="600">Regex encoding</text>
+<text x="392" y="188" font-size="11" text-anchor="end">Mojo + Python</text>
+<path d="M400 176h132.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-132.0z" fill="#C98500"/>
+<text x="542.0" y="188" font-size="11">17.2 ms</text>
+<text x="392" y="210" font-size="11" text-anchor="end">Blood</text>
+<path d="M400 198h35.8a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-35.8z" fill="#D03B3B"/>
+<text x="445.8" y="210" font-size="11">5.03 ms</text>
+<line x1="400" y1="172" x2="400" y2="218" stroke="#6e7681" stroke-width="1" stroke-opacity="0.5"/>
+<text x="612" y="164" font-size="12.5" font-weight="600">Regex decoding</text>
+<text x="692" y="188" font-size="11" text-anchor="end">Mojo</text>
+<path d="M700 176h79.1a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-79.1z" fill="#C98500"/>
+<text x="789.1" y="188" font-size="11">0.40 ms</text>
+<text x="692" y="210" font-size="11" text-anchor="end">Blood</text>
+<path d="M700 198h132.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-132.0z" fill="#D03B3B"/>
+<text x="842.0" y="210" font-size="11">0.65 ms</text>
+<line x1="700" y1="172" x2="700" y2="218" stroke="#6e7681" stroke-width="1" stroke-opacity="0.5"/>
+<text x="12" y="256" font-size="12.5" font-weight="600">GPT-4 startup</text>
+<text x="92" y="280" font-size="11" text-anchor="end">Mojo + Python</text>
+<path d="M100 268h132.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-132.0z" fill="#C98500"/>
+<text x="242.0" y="280" font-size="11">94.9 ms</text>
+<text x="92" y="302" font-size="11" text-anchor="end">Blood</text>
+<path d="M100 290h37.4a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-37.4z" fill="#D03B3B"/>
+<text x="147.4" y="302" font-size="11">28.9 ms</text>
+<line x1="100" y1="264" x2="100" y2="310" stroke="#6e7681" stroke-width="1" stroke-opacity="0.5"/>
+<text x="312" y="256" font-size="12.5" font-weight="600">GPT-4 encoding</text>
+<text x="392" y="280" font-size="11" text-anchor="end">Mojo + Python</text>
+<path d="M400 268h132.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-132.0z" fill="#C98500"/>
+<text x="542.0" y="280" font-size="11">18.0 ms</text>
+<text x="392" y="302" font-size="11" text-anchor="end">Blood</text>
+<path d="M400 290h37.9a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-37.9z" fill="#D03B3B"/>
+<text x="447.9" y="302" font-size="11">5.54 ms</text>
+<line x1="400" y1="264" x2="400" y2="310" stroke="#6e7681" stroke-width="1" stroke-opacity="0.5"/>
+<text x="612" y="256" font-size="12.5" font-weight="600">GPT-4 decoding</text>
+<text x="692" y="280" font-size="11" text-anchor="end">Mojo</text>
+<path d="M700 268h124.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-124.0z" fill="#C98500"/>
+<text x="834.0" y="280" font-size="11">0.49 ms</text>
+<text x="692" y="302" font-size="11" text-anchor="end">Blood</text>
+<path d="M700 290h132.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-132.0z" fill="#D03B3B"/>
+<text x="842.0" y="302" font-size="11">0.52 ms</text>
+<line x1="700" y1="264" x2="700" y2="310" stroke="#6e7681" stroke-width="1" stroke-opacity="0.5"/>
+</svg>

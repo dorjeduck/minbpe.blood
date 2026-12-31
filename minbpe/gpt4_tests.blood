@@ -1,0 +1,80 @@
+namespace minbpe
+
+/// A small vocabulary in the format of `cl100k_base.tiktoken`: the bytes in reverse order, then
+/// "th", "the" and " the".
+priv fn small_ranks() -> Vec<str> {
+    let ranks = [rank_line([(255 - i).to_u8()], i) for i in 0..256]
+    ranks.push(rank_line("th", 256))
+    ranks.push(rank_line("the", 257))
+    ranks.push(rank_line(" the", 258))
+    ranks
+}
+
+priv fn rank_line(token: [u8], id: u64) -> str { "${std.enc.base64_str(token, .Standard)} $id" }
+
+priv fn refused_line(ranks: Vec<str>) -> u64 fails { BadPattern } {
+    try { let _ = gpt4_from_ranks(std.text.join(ranks, "\n"))?; 0 } catch { BadModel { line } => line, _ => ? }
+}
+
+test "the merges are recovered and single bytes renumbered" {
+    let t = gpt4_from_ranks(std.text.join(small_ranks(), "\n"))?
+    let ids = t.encode("the the at<|endoftext|>", .All)?
+    assert ids == [257, 258, 255 - 32, 255 - 97, 255 - 116, 100257]
+    assert t.decode(ids)? == "the the at<|endoftext|>"
+}
+
+test "a broken vocabulary is refused with its line" {
+    let short = small_ranks()
+    short.truncate(200)
+    assert refused_line(short)? == 201
+
+    let twice = small_ranks()
+    twice[9] = rank_line([255u8], 9)
+    assert refused_line(twice)? == 10
+
+    let skipped = small_ranks()
+    skipped[257] = rank_line("the", 300)
+    assert refused_line(skipped)? == 258
+
+    let garbled = small_ranks()
+    garbled[256] = "d?g= 256"
+    assert refused_line(garbled)? == 257
+
+    // Nothing merges any two of its bytes, so its pair cannot be recovered.
+    let unmade = small_ranks()
+    unmade.push(rank_line("xyz", 259))
+    assert refused_line(unmade)? == 260
+}
+
+test "a file that stops early is refused" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("cut.tiktoken", std.text.join(small_ranks(), "\n"))?
+        let refused: u64 = try { let _ = GPT4Tokenizer.from_file("cut.tiktoken")?; 0 } catch { BadModel { line } => line, _ => ? }
+        assert refused == 260
+    }
+}
+
+// The expected ids are those of tiktoken. The file is not part of the repository, so without it this
+// test checks nothing: see the README for where to get it.
+test "GPT-4 encodes as tiktoken does" {
+    provide { std.sys.Host } {
+        if !std.sys.Fs.exists("cl100k_base.tiktoken")? { return }
+        let t = GPT4Tokenizer.from_file("cl100k_base.tiktoken")?
+
+        let text = "hello world!!!? (안녕하세요!) lol123 😉"
+        let ids = t.encode(text, .NoneRaise)?
+        assert ids == [15339, 1917, 12340, 30, 320, 31495, 230, 75265, 243, 92245, 16715, 28509, 4513, 57037]
+        assert t.decode(ids)? == text
+
+        let special = "<|endoftext|>Hello world this is one document\n<|endoftext|>And <|fim_prefix|>this"
+        let all = t.encode(special, .All)?
+        assert all == [100257, 9906, 1917, 420, 374, 832, 2246, 198, 100257, 3112, 220, 100258, 576]
+        assert t.decode(all)? == special
+        let none = t.encode(special, .None)?
+        assert none == [27, 91, 8862, 728, 428, 91, 29, 9906, 1917, 420, 374, 832, 2246, 198, 27, 91, 8862, 728, 428, 91, 29, 3112, 83739, 69, 318, 14301, 91, 29, 576]
+        assert t.decode(none)? == special
+
+        let corpus = std.sys.Fs.read_text("tests/taylorswift.txt")?
+        assert t.decode(t.encode(corpus, .All)?)? == corpus
+    }
+}

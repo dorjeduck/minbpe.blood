@@ -4,13 +4,20 @@ A port of Andrej Karpathy's [minbpe](https://github.com/karpathy/minbpe) to [Blo
 
 `minbpe` implements the Byte Pair Encoding (BPE) algorithm commonly used in LLM tokenization. See the [original project](https://github.com/karpathy/minbpe) for a full explanation.
 
+The algorithm is the same as in the original, but the code is optimized for speed in two places:
+
+- Token pairs are counted in a hash table written for this purpose, not in Blood's standard `Map`.
+- `RegexTokenizer` splits the text into many small pieces. For training, they are all kept in one long list instead of one list per piece.
+
+Both ideas come from `minbpe.mojo`.
+
 > **Note**: Blood is pre-alpha and changes without backward compatibility. This port is written for Blood 0.0.28.
 
 ## Available tokenizers
 
 - **BasicTokenizer**: the simplest implementation of BPE, running directly on the bytes of the text.
 - **RegexTokenizer**: splits the text with a regex pattern first, so that no merge crosses category boundaries (letters, numbers, punctuation), as GPT-2 and GPT-4 do. It also handles special tokens. The splitting uses Blood's own `regex` package.
-- **GPT4Tokenizer**: to be implemented
+- **GPT4Tokenizer**: a light wrapper around the RegexTokenizer that reproduces the tokenization of GPT-4 (`cl100k_base` in [tiktoken](https://github.com/openai/tiktoken)). It is pretrained: it reads the merges from OpenAI's vocabulary file and cannot be trained or saved.
 
 ## Quick start
 
@@ -55,13 +62,33 @@ pub fn main() fails { std.sys.IoError, std.Malformed, minbpe.BadPattern, minbpe.
 
 The last argument of `encode` says what to do with special tokens in the text: `.All` encodes each as its own id, `.None` treats them as ordinary text and `.NoneRaise` fails.
 
+GPT-4's tokenizer needs OpenAI's vocabulary file (1.7 MB), which is not part of this repository:
+
+```sh
+curl -fLO https://openaipublic.blob.core.windows.net/encodings/cl100k_base.tiktoken
+shasum -a 256 cl100k_base.tiktoken
+# 223921b76ee99bde995b7ff738513eef100fb51d18c93597a113bcffe865b2a7
+```
+
+```rust
+pub fn main() fails { std.sys.IoError, std.Malformed, minbpe.BadModel, minbpe.BadPattern, minbpe.SplitLimitExceeded, minbpe.SpecialTokenFound } {
+    provide { std.sys.Host } {
+        let tokenizer = minbpe.GPT4Tokenizer.from_file("cl100k_base.tiktoken")?
+
+        let ids = tokenizer.encode("hello world!!!? (안녕하세요!) lol123 😉", .All)?
+        std.sys.Stdio.write_out("${ids}\n")?
+        // [15339, 1917, 12340, 30, 320, 31495, 230, 75265, 243, 92245, 16715, 28509, 4513, 57037]
+    }
+}
+```
+
 ## Tests
 
 ```sh
 blood test
 ```
 
-The tests train both tokenizers on the text of Taylor Swift's Wikipedia page and check that the merges are the same as those learned by `minbpe.mojo`.
+The tests train both tokenizers on the text of Taylor Swift's Wikipedia page and check that the merges are the same as those learned by `minbpe.mojo`. If `cl100k_base.tiktoken` is in the root of the repository, they also check `GPT4Tokenizer` against ids from `tiktoken`; without the file that one test checks nothing.
 
 If linking fails on macOS with `library not found for -lSystem`, another Clang comes before Apple's on your `PATH`. Set `BLOOD_CC=/usr/bin/clang`.
 
@@ -71,23 +98,32 @@ If linking fails on macOS with `library not found for -lSystem`, another Clang c
 blood run --release benchmarks.main   # writes benchmarks/results/blood.json
 ```
 
-The workload is the one from `minbpe.mojo`: train a 512 token vocabulary on `tests/taylorswift.txt` (186 KB), then encode and decode the same text. One run takes the mean of 10 timed rounds after 2 warmup rounds. The table shows the median of five such runs of each program, taken in turns, in seconds. Above 1.00x means Blood is faster.
+This needs `cl100k_base.tiktoken` in the root of the repository.
 
-| | Mojo | Blood | Blood vs Mojo |
+Training a 512-token vocabulary on `tests/taylorswift.txt` (186 KB), then encoding and decoding the same text.
+
+`minbpe.mojo` splits the text with Python's `regex`, because Mojo's standard library has no regex module. This call takes most of its encoding time for Regex and GPT-4. It also fetches the GPT-4 tokens one by one from Python's `tiktoken`, which makes its startup slower.
+
+Median of five runs:
+
+| | Mojo (ms) | Blood (ms) | Blood vs Mojo |
 |---|---:|---:|---:|
-| Basic — training | 0.0736 | 0.0803 | 0.92x |
-| Basic — encoding | 0.0761 | 0.0822 | 0.93x |
-| Basic — decoding | 0.0010 | 0.0006 | 1.78x |
-| Basic — total | 0.1507 | 0.1631 | 0.92x |
-| Regex — training | 0.1041 | 0.0997 | 1.04x |
-| Regex — encoding | 0.0194 | 0.0048 | 4.07x |
-| Regex — decoding | 0.0010 | 0.0007 | 1.54x |
-| Regex — total | 0.1247 | 0.1051 | 1.19x |
-| Overall | 0.2747 | 0.2683 | 1.02x |
+| Basic — training | 71.9 | 78.8 | 0.91x |
+| Basic — encoding | 74.7 | 82.2 | 0.91x |
+| Basic — decoding | 0.39 | 0.56 | 0.69x |
+| Regex — training | 100.6 | 98.2 | 1.02x |
+| Regex — encoding | 17.2 | 5.03 | 3.42x |
+| Regex — decoding | 0.40 | 0.65 | 0.61x |
 
-Overall the two are about equally fast. Mojo is ahead in training and encoding with `BasicTokenizer`. Blood's largest lead, encoding with `RegexTokenizer`, comes with a different regex engine: `minbpe.mojo` calls Python's `regex`, this port uses Blood's own `regex` package.
+| | Mojo (ms) | Blood (ms) | Blood vs Mojo |
+|---|---:|---:|---:|
+| GPT-4 — startup | 94.9 | 28.9 | 3.29x |
+| GPT-4 — encoding | 18.0 | 5.54 | 3.25x |
+| GPT-4 — decoding | 0.49 | 0.52 | 0.94x |
 
-Measured on a MacBook Pro (Apple M2 Pro, 16 GB, macOS 27.3.1) with Blood 0.0.28 and `minbpe.mojo` at `eaf53f5` (Mojo 1.3). Both use the same algorithm and the same design of hash table for pairs, which this port takes from `minbpe.mojo`.
+![Time per step, Mojo and Blood](benchmarks/results/comparison.svg)
+
+MacBook Pro (M2 Pro, 16 GB), macOS 27.3.1, Blood 0.0.28, `minbpe.mojo` at `74ffe47` (Mojo 1.3).
 
 ## License
 
