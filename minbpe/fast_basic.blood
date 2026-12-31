@@ -18,7 +18,15 @@ pub fn FastBasicTokenizer.train(mut t: FastBasicTokenizer, text: str, vocab_size
 pub fn FastBasicTokenizer.encode(t: FastBasicTokenizer, text: str) -> Vec<u32> {
     let ids: Vec<u32> = []
     push_byte_ids(mut ids, text)
-    apply_merges(t.vocab.merges, mut ids)
+    // Applying a merge never makes a pair of an earlier one, so one pass over the merges is enough.
+    let counts = new_table(10)
+    count_pairs(ids, mut counts)
+    for slot in t.vocab.merges.order {
+        let merge = t.vocab.merges.entries[slot]
+        if (lookup(counts, merge.key) ?? 0) > 0 {
+            merge_and_update(mut ids, split_key(merge.key), merge.value.to_u32(), mut counts)
+        }
+    }
     ids
 }
 
