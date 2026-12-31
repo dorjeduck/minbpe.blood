@@ -1,0 +1,8 @@
+{
+  "basic": {
+    "training_time": 0.1260422126,
+    "encoding_time": 0.1865501668,
+    "decoding_time": 0.0006120295,
+    "total_time": 0.3132044089
+  }
+}

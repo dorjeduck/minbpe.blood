@@ -1,0 +1,113 @@
+namespace minbpe
+
+/// The text ran out of pairs to merge: `largest` is the largest vocab size it supports.
+@derive(Copy, Eq, Show)
+pub struct VocabTooLarge { pub largest: u32 }
+
+/// An id that is not in the vocabulary.
+@derive(Copy, Eq, Show)
+pub struct UnknownToken { pub id: u32 }
+
+/// Not a model a `BasicTokenizer` can load; `line` is the first bad line, counted from 1.
+@derive(Copy, Eq, Show)
+pub struct BadModel { pub line: u64 }
+
+/// The simplest byte pair encoding tokenizer: it runs directly on the bytes of the text.
+pub struct BasicTokenizer {
+    /// Merged token id by `pair_key`, in the order learned.
+    priv merges: Map<u64, u32>,
+    /// The bytes of each token, indexed by id.
+    priv vocab: Vec<Vec<u8>>,
+}
+
+/// A tokenizer that knows only the 256 single-byte tokens.
+pub fn BasicTokenizer.new() -> BasicTokenizer {
+    let vocab: Vec<Vec<u8>> = []
+    for b in 0..256 { vocab.push([b.to_u8()]) }
+    BasicTokenizer { merges: Map.new(), vocab }
+}
+
+/// Appends the merge of `pair` to what `t` has learned and returns the new token's id.
+priv fn add_merge(mut t: BasicTokenizer, pair: Pair) -> u32 {
+    let id = t.vocab.len().to_u32()
+    let bytes = t.vocab[pair.a.to_u64()].clone()
+    bytes.append_copy(t.vocab[pair.b.to_u64()])
+    t.vocab.push(move bytes)
+    t.merges.insert(pair_key(pair.a, pair.b), id)
+    id
+}
+
+/// Learns `vocab_size - 256` merges from `text`, replacing anything learned before.
+pub fn BasicTokenizer.train(mut t: BasicTokenizer, text: str, vocab_size: u32) fails { VocabTooLarge }
+    requires vocab_size >= 256
+{
+    let learned = BasicTokenizer.new()
+    let ids = byte_ids(text)
+    let counts: Map<u64, u64> = Map.new()
+    for size in 256..vocab_size {
+        counts.clear()
+        count_pairs(ids, mut counts)
+        let .Some(key) = most_frequent(counts) else { fail VocabTooLarge { largest: size } }
+        let pair = split_key(key)
+        let id = add_merge(mut learned, pair)
+        merge(mut ids, pair, id)
+    }
+    t = move learned
+}
+
+pub fn BasicTokenizer.encode(t: BasicTokenizer, text: str) -> Vec<u32> {
+    let ids = byte_ids(text)
+    apply_merges(t.merges, mut ids)
+    ids
+}
+
+/// The text of `ids`. A token can hold part of a UTF-8 sequence, so the bytes are joined first and
+/// decoded once; what is still not UTF-8 becomes U+FFFD, as in minbpe.
+pub fn BasicTokenizer.decode(t: BasicTokenizer, ids: [u32]) -> str fails { UnknownToken } {
+    let bytes: Vec<u8> = []
+    for id in ids {
+        let .Some(token) = t.vocab.get_view(id.to_u64()) else { fail UnknownToken { id } }
+        bytes.append_copy(token)
+    }
+    std.Vec.into_str_lossy(move bytes)
+}
+
+/// Writes `prefix` + ".model", the file `load` reads back.
+pub fn BasicTokenizer.save(t: BasicTokenizer, prefix: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    // version, no split pattern, no special tokens
+    let out = "minbpe v1\n\n0\n"
+    for key in t.merges.keys_view() {
+        let pair = split_key(key)
+        out.push("${pair.a} ${pair.b}\n")
+    }
+    std.sys.write_text("${prefix}.model", out)?
+}
+
+/// Reads `prefix` + ".model", replacing anything learned before.
+pub fn BasicTokenizer.load(mut t: BasicTokenizer, prefix: str) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, BadModel } {
+    let text = std.sys.Fs.read_text("${prefix}.model")?
+    let lines = std.text.lines_views(text)
+    let header = ["minbpe v1", "", "0"]
+    for i in 0..header.len() {
+        if i >= lines.len() || lines[i] != header[i] { fail BadModel { line: i + 1 } }
+    }
+    let learned = BasicTokenizer.new()
+    for i in header.len()..lines.len() {
+        let .Some(pair) = parse_pair(lines[i]) else { fail BadModel { line: i + 1 } }
+        // A merge can only join tokens that exist by then, and is learned once.
+        let known = learned.vocab.len()
+        if pair.a.to_u64() >= known || pair.b.to_u64() >= known || learned.merges.contains(pair_key(pair.a, pair.b)) {
+            fail BadModel { line: i + 1 }
+        }
+        let _ = add_merge(mut learned, pair)
+    }
+    t = move learned
+}
+
+priv fn parse_pair(line: str) -> Option<Pair> {
+    let parts = std.text.split_views(line, " ")
+    if parts.len() != 2 { return .None }
+    let a: Option<u32> = try std.num.parse_u32(parts[0])
+    let b: Option<u32> = try std.num.parse_u32(parts[1])
+    .Some(Pair { a: a?, b: b? })
+}

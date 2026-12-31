@@ -1,0 +1,121 @@
+namespace minbpe
+
+priv fn trained(text: str, vocab_size: u32) -> BasicTokenizer fails { VocabTooLarge } {
+    let t = BasicTokenizer.new()
+    t.train(text, vocab_size)?
+    t
+}
+
+test "the quick start example matches minbpe" {
+    let t = trained("aaabdaaabac", 256 + 3)?
+    assert t.encode("aaabdaaabac") == [258, 100, 258, 97, 99]
+    assert t.decode([258, 100, 258, 97, 99])? == "aaabdaaabac"
+}
+
+test "training on the corpus learns minbpe's merges and round-trips" {
+    provide { std.sys.Host } {
+        let text = std.sys.Fs.read_text("tests/taylorswift.txt")?
+        let t = trained(text, 512)?
+
+        let reference = BasicTokenizer.new()
+        reference.load("tests/basic")?
+        assert t.merges.keys_view() == reference.merges.keys_view()
+
+        let ids = t.encode(text)
+        assert ids.len() < text.len()
+        assert t.decode(ids)? == text
+    }
+}
+
+test "multi-byte characters survive a round trip" {
+    let text = ""
+    for _ in 0..40 { text.push("café naïve — 🔥 你好 ") }
+    let t = trained(text, 276)?
+    assert t.decode(t.encode(text))? == text
+}
+
+test "a token that ends inside a character decodes to U+FFFD" {
+    let t = BasicTokenizer.new()
+    assert t.decode([0x61, 0xC3])? == "a\u{FFFD}"
+}
+
+test "save and load keep encoding and decoding" {
+    provide { std.sys.MemFs } {
+        let text = "aaabdaaabac"
+        let t = trained(text, 256 + 3)?
+        t.save("toy")?
+        assert std.sys.Fs.read_text("toy.model")? == "minbpe v1\n\n0\n97 97\n256 97\n257 98\n"
+
+        let loaded = BasicTokenizer.new()
+        loaded.load("toy")?
+        assert loaded.encode(text) == t.encode(text)
+        assert loaded.decode(loaded.encode(text))? == text
+    }
+}
+
+test "load refuses a broken model and names the line" {
+    provide { std.sys.MemFs } {
+        let broken: Vec<(str, u64)> = [
+            ("minbpe v2\n\n0\n", 1),
+            ("minbpe v1\n'(?:[sdmt])\n0\n", 2),
+            ("minbpe v1\n", 2),
+            ("minbpe v1\n\n0\n97 97\n97\n", 5),
+            ("minbpe v1\n\n0\n97 256\n", 4),
+            ("minbpe v1\n\n0\n97 97\n97 97\n", 5),
+        ]
+        for (model, line) in broken {
+            std.sys.write_text("bad.model", model)?
+            let t = BasicTokenizer.new()
+            let refused: u64 = try { t.load("bad")?; 0 } catch { BadModel { line } => line, _ => ? }
+            assert refused == line
+        }
+    }
+}
+
+test "a vocab size the text cannot reach fails and keeps what was learned" {
+    let t = trained("aaabdaaabac", 256 + 3)?
+    // "abab" is one token after 2 merges, so a 3rd has no pair left.
+    let largest: u32 = try { t.train("abab", 256 + 8)?; 0 } catch { VocabTooLarge { largest } => largest }
+    assert largest == 258
+    assert t.encode("aaabdaaabac") == [258, 100, 258, 97, 99]
+}
+
+test "training again replaces the earlier merges" {
+    let t = trained("hello world hello", 260)?
+    t.train("aaabdaaabac", 256 + 3)?
+    assert t.encode("aaabdaaabac") == [258, 100, 258, 97, 99]
+}
+
+test "decode refuses an unknown id" {
+    let t = BasicTokenizer.new()
+    let unknown: u32 = try { let _ = t.decode([97, 256])?; 0 } catch { UnknownToken { id } => id }
+    assert unknown == 256
+}
+
+test "empty and one-byte texts encode without merges" {
+    let t = trained("aaabdaaabac", 256 + 3)?
+    assert t.encode("").is_empty()
+    assert t.encode("a") == [97]
+    assert t.decode([])? == ""
+}
+
+test "merge handles overlapping runs" {
+    let ids: Vec<u32> = [97, 97, 97, 98, 97, 97]
+    merge(mut ids, Pair { a: 97, b: 97 }, 256)
+    assert ids == [256, 97, 98, 256]
+}
+
+test "ties go to the pair that occurs first" {
+    let counts: Map<u64, u64> = Map.new()
+    count_pairs([99, 100, 97, 98], mut counts)
+    assert most_frequent(counts) == .Some(pair_key(99, 100))
+}
+
+test "a pair key splits back into its pair" {
+    let ids: Vec<u32> = [0, 1, 255, 256, 100257, std.u32.MAX]
+    for a in ids {
+        for b in ids {
+            assert split_key(pair_key(a, b)) == Pair { a, b }
+        }
+    }
+}

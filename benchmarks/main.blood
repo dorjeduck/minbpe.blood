@@ -1,0 +1,63 @@
+namespace benchmarks
+
+/// Mean seconds per phase, named as in minbpe.mojo's result files.
+@derive(Copy, std.Json)
+struct Times { training_time: f64, encoding_time: f64, decoding_time: f64, total_time: f64 }
+
+@derive(Copy, std.Json)
+struct Report { basic: Times }
+
+/// Times train, encode and decode as minbpe.mojo does: `rounds` timed rounds after `warmup` untimed
+/// ones, each phase on its own, with a new tokenizer for every training round.
+fn bench_basic(text: str, warmup: u64, rounds: u64) -> Times fails { minbpe.VocabTooLarge, minbpe.UnknownToken } {
+    let t = minbpe.BasicTokenizer.new()
+    for _ in 0..warmup {
+        t = minbpe.BasicTokenizer.new()
+        t.train(text, 512)?
+        let _ = t.decode(t.encode(text))?
+    }
+
+    let train_ns: u64 = 0
+    for _ in 0..rounds {
+        t = minbpe.BasicTokenizer.new()
+        let start = std.perf.now_ns()
+        t.train(text, 512)?
+        train_ns += std.perf.now_ns() - start
+    }
+
+    let ids: Vec<u32> = []
+    let encode_ns: u64 = 0
+    for _ in 0..rounds {
+        let start = std.perf.now_ns()
+        ids = t.encode(text)
+        encode_ns += std.perf.now_ns() - start
+    }
+
+    let decoded = ""
+    let decode_ns: u64 = 0
+    for _ in 0..rounds {
+        let start = std.perf.now_ns()
+        decoded = t.decode(ids)?
+        decode_ns += std.perf.now_ns() - start
+    }
+    assert decoded == text
+
+    let mean = 1000000000.0 * rounds.to_f64()
+    Times {
+        training_time: train_ns.to_f64() / mean
+        encoding_time: encode_ns.to_f64() / mean
+        decoding_time: decode_ns.to_f64() / mean
+        total_time: (train_ns + encode_ns + decode_ns).to_f64() / mean
+    }
+}
+
+/// Run from the repository root.
+pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad, minbpe.VocabTooLarge, minbpe.UnknownToken } {
+    provide { std.sys.Host } {
+        let text = std.sys.Fs.read_text("tests/taylorswift.txt")?
+        let report = Report { basic: bench_basic(text, 2, 10)? }
+        let json = std.json.format_pretty(std.json.encode(report))?
+        std.sys.write_text("benchmarks/results/blood.json", "$json\n")?
+        std.sys.Stdio.write_out("$json\n")?
+    }
+}

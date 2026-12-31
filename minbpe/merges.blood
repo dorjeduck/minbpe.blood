@@ -1,0 +1,77 @@
+namespace minbpe
+
+/// Two adjacent token ids.
+@derive(Copy, Eq, Show)
+pub struct Pair { pub a: u32, pub b: u32 }
+
+/// The pair `(a, b)` as one word, which hashes cheaper than a struct. `split_key` is the inverse.
+priv fn pair_key(a: u32, b: u32) -> u64 { (a.to_u64() << 32) | b.to_u64() }
+
+priv fn split_key(key: u64) -> Pair { Pair { a: (key >> 32).to_u32(), b: (key & 0xFFFFFFFF).to_u32() } }
+
+/// The bytes of `text` as token ids.
+priv fn byte_ids(text: str) -> Vec<u32> {
+    let bytes: [u8] = text
+    [b.to_u32() for b in bytes]
+}
+
+/// Adds the adjacent pairs of `ids` to `counts`, keyed by `pair_key`.
+priv fn count_pairs(ids: [u32], mut counts: Map<u64, u64>) {
+    for i in 1..ids.len() {
+        let at = counts.ensure(pair_key(ids[i - 1], ids[i]), 0)
+        let values = counts.values_view_mut()
+        values[at] += 1
+    }
+}
+
+/// The key of the most frequent pair. `Map` keeps insertion order, so a tie goes to the pair that
+/// occurred first, as in minbpe.
+priv fn most_frequent(counts: Map<u64, u64>) -> Option<u64> {
+    let best: Option<u64> = .None
+    let most: u64 = 0
+    let values = counts.values_view()
+    for i in 0..values.len() {
+        if values[i] > most {
+            most = values[i]
+            best = .Some(counts.keys_view()[i])
+        }
+    }
+    best
+}
+
+/// Replaces every occurrence of `pair` in `ids` with `id`, in place.
+priv fn merge(mut ids: Vec<u32>, pair: Pair, id: u32) {
+    let n = ids.len()
+    let read: u64 = 0
+    let kept: u64 = 0
+    while read < n {
+        if ids[read] == pair.a && read + 1 < n && ids[read + 1] == pair.b {
+            ids[kept] = id
+            read += 2
+        } else {
+            ids[kept] = ids[read]
+            read += 1
+        }
+        kept += 1
+    }
+    ids.truncate(kept)
+}
+
+/// Applies `merges` to `ids`, the earliest learned first, until none is left to apply.
+priv fn apply_merges(merges: Map<u64, u32>, mut ids: Vec<u32>) {
+    while true {
+        let first: Option<u32> = .None
+        let key: u64 = 0
+        for i in 1..ids.len() {
+            let k = pair_key(ids[i - 1], ids[i])
+            if merges.get_view(k) is .Some(id) {
+                if id < (first ?? std.u32.MAX) {
+                    first = .Some(id)
+                    key = k
+                }
+            }
+        }
+        let .Some(id) = first else { return }
+        merge(mut ids, split_key(key), id)
+    }
+}

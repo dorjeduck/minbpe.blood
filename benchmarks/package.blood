@@ -1,0 +1,6 @@
+Package {
+    name: "benchmarks"
+    entry: "benchmarks.main"
+    deps: [Dep { name: "minbpe", caps: [.Fs] }]
+    caps: [.Fs, .Stdio]
+}
