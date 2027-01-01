@@ -18,7 +18,7 @@ What the fast version does differently:
 - `RegexTokenizer` splits the text into many small pieces. For training, `FastRegexTokenizer` keeps them all in one long list instead of one list per piece.
 - The vocabulary is a list, not a `Map`.
 
-> **Note**: Blood is pre-alpha and changes without backward compatibility. This port is written for Blood 0.0.28.
+> **Note**: Blood is pre-alpha and changes without backward compatibility. This port is written for Blood 0.0.30.
 
 ## Available tokenizers
 
@@ -96,31 +96,31 @@ Median of five runs:
 
 | Simple version | Mojo (ms) | Blood (ms) | Blood vs Mojo |
 |---|---:|---:|---:|
-| Basic — training | 274.7 | 250.6 | 1.10x |
-| Basic — encoding | 287.0 | 278.3 | 1.03x |
-| Basic — decoding | 1.06 | 1.17 | 0.90x |
-| Regex — training | 964.0 | 532.9 | 1.81x |
-| Regex — encoding | 60.6 | 21.9 | 2.77x |
-| Regex — decoding | 1.05 | 1.24 | 0.85x |
-| GPT-4 — startup | 150.0 | 139.9 | 1.07x |
-| GPT-4 — encoding | 66.8 | 24.5 | 2.73x |
-| GPT-4 — decoding | 1.17 | 0.98 | 1.18x |
+| Basic — training | 274.7 | 217.5 | 1.26x |
+| Basic — encoding | 287.0 | 224.6 | 1.28x |
+| Basic — decoding | 1.06 | 1.15 | 0.92x |
+| Regex — training | 964.0 | 504.1 | 1.91x |
+| Regex — encoding | 60.6 | 20.4 | 2.96x |
+| Regex — decoding | 1.05 | 1.23 | 0.85x |
+| GPT-4 — startup | 150.0 | 137.1 | 1.09x |
+| GPT-4 — encoding | 66.8 | 22.9 | 2.91x |
+| GPT-4 — decoding | 1.17 | 0.97 | 1.20x |
 
 | Fast version | Mojo (ms) | Blood (ms) | Blood vs Mojo |
 |---|---:|---:|---:|
-| Basic — training | 28.1 | 23.4 | 1.20x |
+| Basic — training | 28.1 | 23.6 | 1.19x |
 | Basic — encoding | 25.9 | 20.9 | 1.24x |
-| Basic — decoding | 0.39 | 0.67 | 0.58x |
-| Regex — training | 57.2 | 36.8 | 1.55x |
-| Regex — encoding | 17.3 | 4.83 | 3.58x |
-| Regex — decoding | 0.39 | 0.57 | 0.69x |
-| GPT-4 — startup | 95.9 | 27.9 | 3.43x |
-| GPT-4 — encoding | 18.0 | 5.30 | 3.40x |
+| Basic — decoding | 0.39 | 0.57 | 0.68x |
+| Regex — training | 57.2 | 36.6 | 1.56x |
+| Regex — encoding | 17.3 | 4.79 | 3.61x |
+| Regex — decoding | 0.39 | 0.56 | 0.70x |
+| GPT-4 — startup | 95.9 | 28.6 | 3.35x |
+| GPT-4 — encoding | 18.0 | 5.24 | 3.44x |
 | GPT-4 — decoding | 0.50 | 0.48 | 1.05x |
 
 ![Time per step, Mojo and Blood](benchmarks/results/comparison.svg)
 
-MacBook Pro (M2 Pro, 16 GB), macOS 27.3.1, Blood 0.0.28, `minbpe.mojo` at `d07ddae` (Mojo 1.3).
+MacBook Pro (M2 Pro, 16 GB), macOS 27.3.1, Blood 0.0.30, `minbpe.mojo` at `d07ddae` (Mojo 1.3).
 
 ## License
 

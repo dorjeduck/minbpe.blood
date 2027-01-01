@@ -6,125 +6,125 @@
 <path d="M130 84h108.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-108.0z" fill="#C98500"/>
 <text x="248.0" y="96" font-size="11">274.7 ms</text>
 <text x="122" y="116" font-size="11" text-anchor="end">Blood</text>
-<path d="M130 104h98.2a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-98.2z" fill="#D03B3B"/>
-<text x="238.2" y="116" font-size="11">250.6 ms</text>
+<path d="M130 104h84.7a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-84.7z" fill="#D03B3B"/>
+<text x="224.7" y="116" font-size="11">217.5 ms</text>
 <text x="122" y="142" font-size="11" text-anchor="end">Fast Mojo</text>
 <path d="M130 130h7.4a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-7.4z" fill="#C98500"/>
 <text x="147.4" y="142" font-size="11">28.1 ms</text>
 <text x="122" y="162" font-size="11" text-anchor="end">Fast Blood</text>
-<path d="M130 150h5.5a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-5.5z" fill="#D03B3B"/>
-<text x="145.5" y="162" font-size="11">23.4 ms</text>
+<path d="M130 150h5.6a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-5.6z" fill="#D03B3B"/>
+<text x="145.6" y="162" font-size="11">23.6 ms</text>
 <line x1="130" y1="80" x2="130" y2="170" stroke="#6e7681" stroke-width="1" stroke-opacity="0.5"/>
 <text x="316" y="72" font-size="12.5" font-weight="600">Basic encoding</text>
 <text x="426" y="96" font-size="11" text-anchor="end">Mojo</text>
 <path d="M434 84h108.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-108.0z" fill="#C98500"/>
 <text x="552.0" y="96" font-size="11">287.0 ms</text>
 <text x="426" y="116" font-size="11" text-anchor="end">Blood</text>
-<path d="M434 104h104.6a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-104.6z" fill="#D03B3B"/>
-<text x="548.6" y="116" font-size="11">278.3 ms</text>
+<path d="M434 104h83.6a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-83.6z" fill="#D03B3B"/>
+<text x="527.6" y="116" font-size="11">224.6 ms</text>
 <text x="426" y="142" font-size="11" text-anchor="end">Fast Mojo</text>
 <path d="M434 130h6.1a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-6.1z" fill="#C98500"/>
 <text x="450.1" y="142" font-size="11">25.9 ms</text>
 <text x="426" y="162" font-size="11" text-anchor="end">Fast Blood</text>
-<path d="M434 150h4.1a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-4.1z" fill="#D03B3B"/>
-<text x="448.1" y="162" font-size="11">20.9 ms</text>
+<path d="M434 150h4.2a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-4.2z" fill="#D03B3B"/>
+<text x="448.2" y="162" font-size="11">20.9 ms</text>
 <line x1="434" y1="80" x2="434" y2="170" stroke="#6e7681" stroke-width="1" stroke-opacity="0.5"/>
 <text x="620" y="72" font-size="12.5" font-weight="600">Basic decoding</text>
 <text x="730" y="96" font-size="11" text-anchor="end">Mojo</text>
-<path d="M738 84h97.3a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-97.3z" fill="#C98500"/>
-<text x="845.3" y="96" font-size="11">1.06 ms</text>
+<path d="M738 84h99.4a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-99.4z" fill="#C98500"/>
+<text x="847.4" y="96" font-size="11">1.06 ms</text>
 <text x="730" y="116" font-size="11" text-anchor="end">Blood</text>
 <path d="M738 104h108.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-108.0z" fill="#D03B3B"/>
-<text x="856.0" y="116" font-size="11">1.17 ms</text>
+<text x="856.0" y="116" font-size="11">1.15 ms</text>
 <text x="730" y="142" font-size="11" text-anchor="end">Fast Mojo</text>
-<path d="M738 130h33.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-33.0z" fill="#C98500"/>
-<text x="781.0" y="142" font-size="11">0.39 ms</text>
+<path d="M738 130h33.8a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-33.8z" fill="#C98500"/>
+<text x="781.8" y="142" font-size="11">0.39 ms</text>
 <text x="730" y="162" font-size="11" text-anchor="end">Fast Blood</text>
-<path d="M738 150h60.2a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-60.2z" fill="#D03B3B"/>
-<text x="808.2" y="162" font-size="11">0.67 ms</text>
+<path d="M738 150h51.4a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-51.4z" fill="#D03B3B"/>
+<text x="799.4" y="162" font-size="11">0.57 ms</text>
 <line x1="738" y1="80" x2="738" y2="170" stroke="#6e7681" stroke-width="1" stroke-opacity="0.5"/>
 <text x="12" y="214" font-size="12.5" font-weight="600">Regex training</text>
 <text x="122" y="238" font-size="11" text-anchor="end">Mojo</text>
 <path d="M130 226h108.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-108.0z" fill="#C98500"/>
 <text x="248.0" y="238" font-size="11">964.0 ms</text>
 <text x="122" y="258" font-size="11" text-anchor="end">Blood</text>
-<path d="M130 246h57.9a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-57.9z" fill="#D03B3B"/>
-<text x="197.9" y="258" font-size="11">532.9 ms</text>
+<path d="M130 246h54.6a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-54.6z" fill="#D03B3B"/>
+<text x="194.6" y="258" font-size="11">504.1 ms</text>
 <text x="122" y="284" font-size="11" text-anchor="end">Fast Mojo</text>
 <path d="M130 272h2.6a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-2.6z" fill="#C98500"/>
 <text x="142.6" y="284" font-size="11">57.2 ms</text>
 <text x="122" y="304" font-size="11" text-anchor="end">Fast Blood</text>
 <path d="M130 292h0.3a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-0.3z" fill="#D03B3B"/>
-<text x="140.3" y="304" font-size="11">36.8 ms</text>
+<text x="140.3" y="304" font-size="11">36.6 ms</text>
 <line x1="130" y1="222" x2="130" y2="312" stroke="#6e7681" stroke-width="1" stroke-opacity="0.5"/>
 <text x="316" y="214" font-size="12.5" font-weight="600">Regex encoding</text>
 <text x="426" y="238" font-size="11" text-anchor="end">Mojo</text>
 <path d="M434 226h108.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-108.0z" fill="#C98500"/>
 <text x="552.0" y="238" font-size="11">60.6 ms</text>
 <text x="426" y="258" font-size="11" text-anchor="end">Blood</text>
-<path d="M434 246h36.4a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-36.4z" fill="#D03B3B"/>
-<text x="480.4" y="258" font-size="11">21.9 ms</text>
+<path d="M434 246h33.8a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-33.8z" fill="#D03B3B"/>
+<text x="477.8" y="258" font-size="11">20.4 ms</text>
 <text x="426" y="284" font-size="11" text-anchor="end">Fast Mojo</text>
 <path d="M434 272h27.9a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-27.9z" fill="#C98500"/>
 <text x="471.9" y="284" font-size="11">17.3 ms</text>
 <text x="426" y="304" font-size="11" text-anchor="end">Fast Blood</text>
-<path d="M434 292h4.9a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-4.9z" fill="#D03B3B"/>
-<text x="448.9" y="304" font-size="11">4.83 ms</text>
+<path d="M434 292h4.8a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-4.8z" fill="#D03B3B"/>
+<text x="448.8" y="304" font-size="11">4.79 ms</text>
 <line x1="434" y1="222" x2="434" y2="312" stroke="#6e7681" stroke-width="1" stroke-opacity="0.5"/>
 <text x="620" y="214" font-size="12.5" font-weight="600">Regex decoding</text>
 <text x="730" y="238" font-size="11" text-anchor="end">Mojo</text>
-<path d="M738 226h90.7a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-90.7z" fill="#C98500"/>
-<text x="838.7" y="238" font-size="11">1.05 ms</text>
+<path d="M738 226h91.8a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-91.8z" fill="#C98500"/>
+<text x="839.8" y="238" font-size="11">1.05 ms</text>
 <text x="730" y="258" font-size="11" text-anchor="end">Blood</text>
 <path d="M738 246h108.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-108.0z" fill="#D03B3B"/>
-<text x="856.0" y="258" font-size="11">1.24 ms</text>
+<text x="856.0" y="258" font-size="11">1.23 ms</text>
 <text x="730" y="284" font-size="11" text-anchor="end">Fast Mojo</text>
-<path d="M738 272h31.7a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-31.7z" fill="#C98500"/>
-<text x="779.7" y="284" font-size="11">0.39 ms</text>
+<path d="M738 272h32.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-32.0z" fill="#C98500"/>
+<text x="780.0" y="284" font-size="11">0.39 ms</text>
 <text x="730" y="304" font-size="11" text-anchor="end">Fast Blood</text>
-<path d="M738 292h47.6a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-47.6z" fill="#D03B3B"/>
-<text x="795.6" y="304" font-size="11">0.57 ms</text>
+<path d="M738 292h47.1a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-47.1z" fill="#D03B3B"/>
+<text x="795.1" y="304" font-size="11">0.56 ms</text>
 <line x1="738" y1="222" x2="738" y2="312" stroke="#6e7681" stroke-width="1" stroke-opacity="0.5"/>
 <text x="12" y="356" font-size="12.5" font-weight="600">GPT-4 startup</text>
 <text x="122" y="380" font-size="11" text-anchor="end">Mojo</text>
 <path d="M130 368h108.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-108.0z" fill="#C98500"/>
 <text x="248.0" y="380" font-size="11">150.0 ms</text>
 <text x="122" y="400" font-size="11" text-anchor="end">Blood</text>
-<path d="M130 388h100.4a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-100.4z" fill="#D03B3B"/>
-<text x="240.4" y="400" font-size="11">139.9 ms</text>
+<path d="M130 388h98.4a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-98.4z" fill="#D03B3B"/>
+<text x="238.4" y="400" font-size="11">137.1 ms</text>
 <text x="122" y="426" font-size="11" text-anchor="end">Fast Mojo</text>
 <path d="M130 414h67.6a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-67.6z" fill="#C98500"/>
 <text x="207.6" y="426" font-size="11">95.9 ms</text>
 <text x="122" y="446" font-size="11" text-anchor="end">Fast Blood</text>
-<path d="M130 434h16.9a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-16.9z" fill="#D03B3B"/>
-<text x="156.9" y="446" font-size="11">27.9 ms</text>
+<path d="M130 434h17.4a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-17.4z" fill="#D03B3B"/>
+<text x="157.4" y="446" font-size="11">28.6 ms</text>
 <line x1="130" y1="364" x2="130" y2="454" stroke="#6e7681" stroke-width="1" stroke-opacity="0.5"/>
 <text x="316" y="356" font-size="12.5" font-weight="600">GPT-4 encoding</text>
 <text x="426" y="380" font-size="11" text-anchor="end">Mojo</text>
 <path d="M434 368h108.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-108.0z" fill="#C98500"/>
 <text x="552.0" y="380" font-size="11">66.8 ms</text>
 <text x="426" y="400" font-size="11" text-anchor="end">Blood</text>
-<path d="M434 388h37.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-37.0z" fill="#D03B3B"/>
-<text x="481.0" y="400" font-size="11">24.5 ms</text>
+<path d="M434 388h34.4a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-34.4z" fill="#D03B3B"/>
+<text x="478.4" y="400" font-size="11">22.9 ms</text>
 <text x="426" y="426" font-size="11" text-anchor="end">Fast Mojo</text>
 <path d="M434 414h26.3a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-26.3z" fill="#C98500"/>
 <text x="470.3" y="426" font-size="11">18.0 ms</text>
 <text x="426" y="446" font-size="11" text-anchor="end">Fast Blood</text>
-<path d="M434 434h4.9a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-4.9z" fill="#D03B3B"/>
-<text x="448.9" y="446" font-size="11">5.30 ms</text>
+<path d="M434 434h4.8a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-4.8z" fill="#D03B3B"/>
+<text x="448.8" y="446" font-size="11">5.24 ms</text>
 <line x1="434" y1="364" x2="434" y2="454" stroke="#6e7681" stroke-width="1" stroke-opacity="0.5"/>
 <text x="620" y="356" font-size="12.5" font-weight="600">GPT-4 decoding</text>
 <text x="730" y="380" font-size="11" text-anchor="end">Mojo</text>
 <path d="M738 368h108.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-108.0z" fill="#C98500"/>
 <text x="856.0" y="380" font-size="11">1.17 ms</text>
 <text x="730" y="400" font-size="11" text-anchor="end">Blood</text>
-<path d="M738 388h90.5a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-90.5z" fill="#D03B3B"/>
-<text x="838.5" y="400" font-size="11">0.98 ms</text>
+<path d="M738 388h89.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-89.0z" fill="#D03B3B"/>
+<text x="837.0" y="400" font-size="11">0.97 ms</text>
 <text x="730" y="426" font-size="11" text-anchor="end">Fast Mojo</text>
 <path d="M738 414h44.0a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-44.0z" fill="#C98500"/>
 <text x="792.0" y="426" font-size="11">0.50 ms</text>
 <text x="730" y="446" font-size="11" text-anchor="end">Fast Blood</text>
-<path d="M738 434h41.9a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-41.9z" fill="#D03B3B"/>
-<text x="789.9" y="446" font-size="11">0.48 ms</text>
+<path d="M738 434h41.7a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-41.7z" fill="#D03B3B"/>
+<text x="789.7" y="446" font-size="11">0.48 ms</text>
 <line x1="738" y1="364" x2="738" y2="454" stroke="#6e7681" stroke-width="1" stroke-opacity="0.5"/>
 </svg>
